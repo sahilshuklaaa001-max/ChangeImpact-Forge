@@ -1,0 +1,339 @@
+{
+  "schema_version": "provisional-internal-1",
+  "repository": {
+    "name": "shopping",
+    "commit_sha": null,
+    "workspace_reference": "tests/fixtures/shopping"
+  },
+  "summary": {
+    "total_python_files": 6,
+    "parsed_modules": 6,
+    "total_source_lines": 29,
+    "total_functions_and_methods": 5,
+    "total_classes": 1,
+    "internal_dependencies": 10,
+    "external_or_unresolved_imports": 1,
+    "circular_dependency_groups": [
+      [
+        "shop.invoice",
+        "shop.payment"
+      ]
+    ],
+    "most_connected_modules": [
+      "shop",
+      "shop.checkout",
+      "shop.invoice",
+      "shop.payment",
+      "shop.cart"
+    ],
+    "highest_impact_modules": [
+      "shop",
+      "shop.inventory",
+      "shop.invoice",
+      "shop.payment",
+      "shop.cart"
+    ]
+  },
+  "complexity_scores": {
+    "shop": {
+      "code_complexity": 0.08,
+      "structural_impact": 20.0,
+      "measurements": {
+        "source_lines": 1,
+        "functions": 0,
+        "classes": 0,
+        "cyclomatic_estimate": 0,
+        "incoming": 4,
+        "outgoing": 0,
+        "transitive_dependents": 4,
+        "in_cycle": false
+      }
+    },
+    "shop.cart": {
+      "code_complexity": 6.17,
+      "structural_impact": 8.0,
+      "measurements": {
+        "source_lines": 6,
+        "functions": 1,
+        "classes": 1,
+        "cyclomatic_estimate": 1,
+        "incoming": 1,
+        "outgoing": 2,
+        "transitive_dependents": 1,
+        "in_cycle": false
+      }
+    },
+    "shop.checkout": {
+      "code_complexity": 3.17,
+      "structural_impact": 6.0,
+      "measurements": {
+        "source_lines": 6,
+        "functions": 1,
+        "classes": 0,
+        "cyclomatic_estimate": 1,
+        "incoming": 0,
+        "outgoing": 4,
+        "transitive_dependents": 0,
+        "in_cycle": false
+      }
+    },
+    "shop.inventory": {
+      "code_complexity": 3.08,
+      "structural_impact": 7.0,
+      "measurements": {
+        "source_lines": 5,
+        "functions": 1,
+        "classes": 0,
+        "cyclomatic_estimate": 1,
+        "incoming": 1,
+        "outgoing": 0,
+        "transitive_dependents": 2,
+        "in_cycle": false
+      }
+    },
+    "shop.invoice": {
+      "code_complexity": 3.08,
+      "structural_impact": 28.0,
+      "measurements": {
+        "source_lines": 5,
+        "functions": 1,
+        "classes": 0,
+        "cyclomatic_estimate": 1,
+        "incoming": 2,
+        "outgoing": 2,
+        "transitive_dependents": 2,
+        "in_cycle": true
+      }
+    },
+    "shop.payment": {
+      "code_complexity": 3.17,
+      "structural_impact": 28.0,
+      "measurements": {
+        "source_lines": 6,
+        "functions": 1,
+        "classes": 0,
+        "cyclomatic_estimate": 1,
+        "incoming": 2,
+        "outgoing": 2,
+        "transitive_dependents": 2,
+        "in_cycle": true
+      }
+    }
+  },
+  "ranked_change_candidates": [
+    {
+      "module": "shop.payment",
+      "direct_dependents": [
+        "shop.checkout",
+        "shop.invoice"
+      ],
+      "transitive_dependents": [],
+      "potentially_affected": [
+        "shop.checkout",
+        "shop.invoice"
+      ],
+      "distances": {
+        "shop.checkout": 1,
+        "shop.invoice": 1
+      },
+      "circular_with": [
+        "shop.invoice"
+      ],
+      "ranking_score": 11.65,
+      "explanation": [
+        "2 direct and 0 indirect dependents",
+        "1 functions/methods, 0 classes and 6 source lines",
+        "code score 3.17, structural score 28.0; substance factor 0.57"
+      ]
+    },
+    {
+      "module": "shop.invoice",
+      "direct_dependents": [
+        "shop.checkout",
+        "shop.payment"
+      ],
+      "transitive_dependents": [],
+      "potentially_affected": [
+        "shop.checkout",
+        "shop.payment"
+      ],
+      "distances": {
+        "shop.checkout": 1,
+        "shop.payment": 1
+      },
+      "circular_with": [
+        "shop.payment"
+      ],
+      "ranking_score": 11.63,
+      "explanation": [
+        "2 direct and 0 indirect dependents",
+        "1 functions/methods, 0 classes and 5 source lines",
+        "code score 3.08, structural score 28.0; substance factor 0.57"
+      ]
+    },
+    {
+      "module": "shop.cart",
+      "direct_dependents": [
+        "shop.checkout"
+      ],
+      "transitive_dependents": [],
+      "potentially_affected": [
+        "shop.checkout"
+      ],
+      "distances": {
+        "shop.checkout": 1
+      },
+      "circular_with": [],
+      "ranking_score": 4.55,
+      "explanation": [
+        "1 direct and 0 indirect dependents",
+        "1 functions/methods, 1 classes and 6 source lines",
+        "code score 6.17, structural score 8.0; substance factor 0.61"
+      ]
+    },
+    {
+      "module": "shop.inventory",
+      "direct_dependents": [
+        "shop.cart"
+      ],
+      "transitive_dependents": [
+        "shop.checkout"
+      ],
+      "potentially_affected": [
+        "shop.cart",
+        "shop.checkout"
+      ],
+      "distances": {
+        "shop.cart": 1,
+        "shop.checkout": 2
+      },
+      "circular_with": [],
+      "ranking_score": 3.3,
+      "explanation": [
+        "1 direct and 1 indirect dependents",
+        "1 functions/methods, 0 classes and 5 source lines",
+        "code score 3.08, structural score 7.0; substance factor 0.57"
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "from": "shop.cart",
+      "to": "shop",
+      "evidence": [
+        {
+          "line": 1,
+          "statement": "from . import inventory"
+        }
+      ]
+    },
+    {
+      "from": "shop.cart",
+      "to": "shop.inventory",
+      "evidence": [
+        {
+          "line": 1,
+          "statement": "from . import inventory"
+        }
+      ]
+    },
+    {
+      "from": "shop.checkout",
+      "to": "shop",
+      "evidence": [
+        {
+          "line": 1,
+          "statement": "from shop import cart"
+        },
+        {
+          "line": 2,
+          "statement": "from . import payment, invoice"
+        }
+      ]
+    },
+    {
+      "from": "shop.checkout",
+      "to": "shop.cart",
+      "evidence": [
+        {
+          "line": 1,
+          "statement": "from shop import cart"
+        }
+      ]
+    },
+    {
+      "from": "shop.checkout",
+      "to": "shop.invoice",
+      "evidence": [
+        {
+          "line": 2,
+          "statement": "from . import payment, invoice"
+        }
+      ]
+    },
+    {
+      "from": "shop.checkout",
+      "to": "shop.payment",
+      "evidence": [
+        {
+          "line": 2,
+          "statement": "from . import payment, invoice"
+        }
+      ]
+    },
+    {
+      "from": "shop.invoice",
+      "to": "shop",
+      "evidence": [
+        {
+          "line": 1,
+          "statement": "from . import payment"
+        }
+      ]
+    },
+    {
+      "from": "shop.invoice",
+      "to": "shop.payment",
+      "evidence": [
+        {
+          "line": 1,
+          "statement": "from . import payment"
+        }
+      ]
+    },
+    {
+      "from": "shop.payment",
+      "to": "shop",
+      "evidence": [
+        {
+          "line": 2,
+          "statement": "from . import invoice"
+        }
+      ]
+    },
+    {
+      "from": "shop.payment",
+      "to": "shop.invoice",
+      "evidence": [
+        {
+          "line": 2,
+          "statement": "from . import invoice"
+        }
+      ]
+    }
+  ],
+  "import_issues": [
+    {
+      "source": "shop.payment",
+      "line": 1,
+      "statement": "import decimal",
+      "target": "decimal",
+      "kind": "external_or_unresolved"
+    }
+  ],
+  "warnings": [],
+  "source_access": {
+    "included": false,
+    "note": "Source is untrusted. Explicit controlled reads require review for sensitive content."
+  }
+}

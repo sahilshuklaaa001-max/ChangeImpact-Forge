@@ -39,6 +39,7 @@ class Module:
     line_count: int
     symbols: tuple[Symbol, ...]
     imports: tuple[Import, ...]
+    cyclomatic_complexity: int = 0
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,8 @@ class Impact:
     potentially_affected: tuple[str, ...]
     distances: dict[str, int]
     circular_with: tuple[str, ...]
+    ranking_score: float = 0.0
+    explanation: tuple[str, ...] = ()
 
 
 @dataclass
@@ -59,3 +62,4 @@ class Analysis:
     candidates: list[Impact]
     warnings: list[str] = field(default_factory=list)
     unresolved_imports: list[dict] = field(default_factory=list)
+    total_python_files: int = 0

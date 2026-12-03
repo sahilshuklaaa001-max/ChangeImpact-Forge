@@ -36,4 +36,10 @@ def parse_module(root: Path, relative: Path) -> Module:
             imports.append(Import(node.module, tuple(a.name for a in node.names), node.level, node.lineno, ast.get_source_segment(source, node) or ast.unparse(node), True))
     imports.sort(key=lambda item: item.line)
     symbols = tuple(_symbol(n) for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)))
-    return Module(module_id(relative), relative.as_posix(), relative.name == "__init__.py", ast.get_docstring(tree), len(source.splitlines()), symbols, tuple(imports))
+    # A transparent syntactic estimate, not a control-flow graph.
+    decisions = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.IfExp, ast.ExceptHandler, ast.comprehension, ast.Assert)
+    complexity = sum(1 for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
+    complexity += sum(1 for n in ast.walk(tree) if isinstance(n, decisions))
+    complexity += sum(max(0, len(n.values) - 1) for n in ast.walk(tree) if isinstance(n, ast.BoolOp))
+    complexity += sum(1 for n in ast.walk(tree) if isinstance(n, ast.match_case) and n.pattern.__class__ is not ast.MatchAs)
+    return Module(module_id(relative), relative.as_posix(), relative.name == "__init__.py", ast.get_docstring(tree), len(source.splitlines()), symbols, tuple(imports), complexity)

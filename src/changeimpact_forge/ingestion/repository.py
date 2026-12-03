@@ -47,9 +47,11 @@ def clone_github(url: str) -> Repository:
     destination = CLONE_ROOT / f"{owner}--{name}"
     if destination.exists() or destination.is_symlink():
         raise FileExistsError(f"Clone destination already exists: {destination}")
-    env = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0", "GIT_LFS_SKIP_SMUDGE": "1"}
-    Repo.clone_from(f"https://github.com/{owner}/{name}.git", destination, env=env, multi_options=["-c core.hooksPath=" + os.devnull])
-    return open_local(destination)
+    env = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0", "GIT_LFS_SKIP_SMUDGE": "1",
+           "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.hooksPath", "GIT_CONFIG_VALUE_0": os.devnull}
+    Repo.clone_from(f"https://github.com/{owner}/{name}.git", destination, env=env)
+    repository = open_local(destination)
+    return Repository(name, repository.root, repository.commit_sha)
 
 
 def discover_python(root: Path) -> list[Path]:
