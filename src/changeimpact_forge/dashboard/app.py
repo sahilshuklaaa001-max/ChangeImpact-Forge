@@ -12,6 +12,8 @@ from changeimpact_forge.dashboard.helpers import prepare_graph, safe_export
 from changeimpact_forge.graph.impact import impact_for
 from changeimpact_forge.ingestion.repository import clone_github
 from changeimpact_forge.intelligence import intelligence_result, scores
+from changeimpact_forge.integration.adapter import prepare_request
+from changeimpact_forge.integration.contracts import IntegrationResult
 
 st.set_page_config(page_title="ChangeImpact Forge", page_icon="◈", layout="wide", initial_sidebar_state="expanded")
 st.markdown("""<style>
@@ -38,6 +40,8 @@ with st.sidebar:
 
 if submitted:
     st.session_state.pop("analysis", None)
+    st.session_state.pop("integration_request", None)
+    st.session_state.pop("integration_simulation", None)
     if not location.strip():
         st.error("Enter a repository path or GitHub URL to continue.")
     else:
@@ -141,4 +145,43 @@ with integration_tab:
     st.download_button("Download intelligence JSON", safe_export(result), file_name="repository-intelligence.json", mime="application/json")
     st.divider()
     st.subheader("Task generation & validation")
-    st.info("Reserved for the teammate's future integration. Challenge generation and validation are not connected.")
+    st.info("Real generation and validation are disabled. The backend contract requires both developers' approval and the documented safety blockers must be resolved.")
+    if result.candidates:
+        candidate_id = st.selectbox("Select a ranked impact candidate", [c.module for c in result.candidates], key="integration_candidate")
+        if st.button("Prepare integration request"):
+            try:
+                st.session_state.integration_request = prepare_request(result, candidate_id)
+                st.success("Provisional request prepared locally; no source was read or sent.")
+            except ValueError:
+                st.error("The selected candidate is not available in this analysis.")
+        prepared = st.session_state.get("integration_request")
+        if prepared is not None and prepared.selected_candidate != candidate_id:
+            st.warning("The selection changed. Prepare a new request for this candidate.")
+        st.button("Generate tasks", disabled=True, help="Real backend execution is disabled.")
+    else:
+        st.caption("No ranked candidates are available to select.")
+    st.caption("Generation progress")
+    simulation = st.session_state.get("integration_simulation")
+    if isinstance(simulation, IntegrationResult) and simulation.simulated and all(event.simulated for event in simulation.events):
+        st.warning("SIMULATED DATA — no generation or validation was performed.")
+        stages = {"preparation", "generation", "baseline", "reference", "reverse", "repair", "export"}
+        statuses = {"not_run", "running", "passed", "failed", "skipped"}
+        for event in simulation.events:
+            sequence = event.sequence if type(event.sequence) is int else "?"
+            stage = event.stage if event.stage in stages else "unknown"
+            status = event.status if event.status in statuses else "unknown"
+            st.text(f"SIMULATED · {sequence} · {stage} · {status}")
+        st.write("**Simulated validation stages**")
+        for stage in ("baseline", "reference", "reverse"):
+            status = simulation.validation.get(stage, "not_run")
+            st.text(f"SIMULATED · {stage}: {status if status in statuses else 'unknown'}")
+        attempts = simulation.repair_attempts if type(simulation.repair_attempts) is int and simulation.repair_attempts >= 0 else 0
+        task_status = simulation.task_status if simulation.task_status in {"not_run", "pending", "validating", "accepted", "rejected", "failed", "simulated"} else "unknown"
+        export_status = simulation.export_status if simulation.export_status in {"not_run", "completed", "failed", "skipped"} else "unknown"
+        st.text(f"SIMULATED · repair attempts: {attempts}")
+        st.text(f"SIMULATED · task: {task_status} · export: {export_status}")
+        if simulation.error:
+            st.text("SIMULATED · an error was reported")
+    else:
+        st.text("Not run · baseline: not run · reference: not run · reverse: not run")
+        st.text("Repair attempts: 0 · task: not run · export: not run")

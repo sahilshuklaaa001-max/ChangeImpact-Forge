@@ -40,6 +40,7 @@ class Module:
     symbols: tuple[Symbol, ...]
     imports: tuple[Import, ...]
     cyclomatic_complexity: int = 0
+    source_sha256: str | None = None
 
 
 @dataclass(frozen=True)

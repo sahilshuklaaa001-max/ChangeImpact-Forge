@@ -9,6 +9,7 @@ from streamlit.testing.v1 import AppTest
 from changeimpact_forge import analyze_repository
 from changeimpact_forge.dashboard.helpers import COLORS, prepare_graph, safe_export
 from changeimpact_forge.models import Analysis, Repository
+from changeimpact_forge.integration.contracts import IntegrationResult, ProgressEvent, VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "shopping"
@@ -72,3 +73,24 @@ def test_dashboard_missing_path_is_reported():
     app = AppTest.from_file(str(APP), default_timeout=30).run()
     app.button[0].click().run()
     assert any("Enter a repository" in item.value for item in app.error)
+
+
+def test_dashboard_candidate_preparation_and_simulation_labels():
+    app = AppTest.from_file(str(APP), default_timeout=30).run()
+    app.text_input[0].set_value(str(FIXTURE))
+    app.button[0].click().run(timeout=30)
+    app.selectbox(key="integration_candidate").set_value("shop.inventory").run(timeout=30)
+    next(button for button in app.button if button.label == "Prepare integration request").click().run(timeout=30)
+    assert app.session_state["integration_request"].selected_candidate == "shop.inventory"
+    assert next(button for button in app.button if button.label == "Generate tasks").disabled
+    marker = "PRIVATE_SOURCE_CONTENT_SENTINEL"
+    app.session_state["integration_simulation"] = IntegrationResult(
+        VERSION, "completed", True,
+        (ProgressEvent(1, "baseline", "passed", marker, True), ProgressEvent(2, marker, marker, marker, True)),
+        validation={"baseline": marker}, task_status=marker, export_status=marker, error=marker,
+    )
+    app.run(timeout=30)
+    assert not app.exception
+    assert any("SIMULATED DATA" in item.value for item in app.warning)
+    assert any("SIMULATED · baseline" in item.value for item in app.text)
+    assert all(marker not in item.value for item in app.text)

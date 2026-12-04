@@ -1,4 +1,5 @@
 import ast
+import hashlib
 from pathlib import Path
 
 from ..ingestion.repository import read_source
@@ -42,4 +43,5 @@ def parse_module(root: Path, relative: Path) -> Module:
     complexity += sum(1 for n in ast.walk(tree) if isinstance(n, decisions))
     complexity += sum(max(0, len(n.values) - 1) for n in ast.walk(tree) if isinstance(n, ast.BoolOp))
     complexity += sum(1 for n in ast.walk(tree) if isinstance(n, ast.match_case) and n.pattern.__class__ is not ast.MatchAs)
-    return Module(module_id(relative), relative.as_posix(), relative.name == "__init__.py", ast.get_docstring(tree), len(source.splitlines()), symbols, tuple(imports), complexity)
+    fingerprint = hashlib.sha256(source.encode("utf-8")).hexdigest()
+    return Module(module_id(relative), relative.as_posix(), relative.name == "__init__.py", ast.get_docstring(tree), len(source.splitlines()), symbols, tuple(imports), complexity, fingerprint)
