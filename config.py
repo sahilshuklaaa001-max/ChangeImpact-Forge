@@ -1,0 +1,71 @@
+"""Configuration management for ChangeImpact Forge AI engine."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+PLACEHOLDER_API_KEY = "your_openai_api_key_here"
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Runtime settings loaded from environment variables."""
+
+    openai_api_key: str | None
+    openai_model: str = "gpt-4o-mini"
+    openai_timeout_seconds: float = 60.0
+    openai_max_retries: int = 2
+
+    def require_openai_api_key(self) -> str:
+        """Return a configured OpenAI API key or raise a clear configuration error."""
+        key = (self.openai_api_key or "").strip()
+        if not key or key == PLACEHOLDER_API_KEY:
+            raise ValueError(
+                "OPENAI_API_KEY is missing or still set to the placeholder value. "
+                "Add a valid key with API credits to your local .env file or environment."
+            )
+        return key
+
+
+def _parse_positive_float(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    value = float(raw)
+    if value <= 0:
+        raise ValueError(f"{name} must be positive, got {value}")
+    return value
+
+
+def _parse_non_negative_int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    value = int(raw)
+    if value < 0:
+        raise ValueError(f"{name} must be non-negative, got {value}")
+    return value
+
+
+def load_settings(env_path: Path | None = None) -> Settings:
+    """Load environment configuration from .env (if present) and OS env vars."""
+    target = env_path if env_path is not None else PROJECT_ROOT / ".env"
+    if target.is_file():
+        load_dotenv(dotenv_path=target, override=False)
+
+    api_key = os.getenv("OPENAI_API_KEY")
+    model = (os.getenv("OPENAI_MODEL") or "gpt-4o-mini").strip()
+    timeout_seconds = _parse_positive_float("OPENAI_TIMEOUT_SECONDS", 60.0)
+    max_retries = _parse_non_negative_int("OPENAI_MAX_RETRIES", 2)
+
+    return Settings(
+        openai_api_key=api_key,
+        openai_model=model,
+        openai_timeout_seconds=timeout_seconds,
+        openai_max_retries=max_retries,
+    )
