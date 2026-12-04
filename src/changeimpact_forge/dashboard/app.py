@@ -1,0 +1,144 @@
+"""Streamlit application. All analyzed source is treated as data."""
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+import streamlit as st
+import streamlit.components.v1 as components
+
+from changeimpact_forge import analyze_repository
+from changeimpact_forge.dashboard.helpers import prepare_graph, safe_export
+from changeimpact_forge.graph.impact import impact_for
+from changeimpact_forge.ingestion.repository import clone_github
+from changeimpact_forge.intelligence import intelligence_result, scores
+
+st.set_page_config(page_title="ChangeImpact Forge", page_icon="◈", layout="wide", initial_sidebar_state="expanded")
+st.markdown("""<style>
+.stApp {background: #0b1421; color: #e8f0fa;}
+[data-testid="stSidebar"] {background: #101e30; border-right: 1px solid #263b51;}
+.block-container {padding-top: 2.5rem; max-width: 1500px;}
+h1, h2, h3 {letter-spacing: -.025em;}
+[data-testid="stMetric"] {background:#142438; border:1px solid #294057; border-radius:12px; padding: 15px 18px;}
+[data-testid="stMetricLabel"] {color:#b5c8dc;}
+div.stButton > button[kind="primary"] {background:#4ce0bb; color:#09231f; border:none; font-weight:700;}
+.eyebrow {font-size:.74rem; letter-spacing:.15em; text-transform:uppercase; color:#52d9ba; font-weight:700;}
+.muted {color:#9ab0c7; font-size:.96rem;}
+</style>""", unsafe_allow_html=True)
+
+with st.sidebar:
+    st.markdown('<div class="eyebrow">ChangeImpact Forge</div>', unsafe_allow_html=True)
+    st.header("Repository input")
+    mode = st.radio("Source", ["Local directory", "Public GitHub URL"])
+    location = st.text_input("Repository path" if mode == "Local directory" else "GitHub URL", placeholder="Enter a local path" if mode == "Local directory" else "https://github.com/owner/repository")
+    submitted = st.button("Analyze Repository", type="primary", use_container_width=True)
+    st.caption("Repository files are parsed as data. Analyzing a GitHub URL clones it only when you press the button.")
+    st.divider()
+    st.caption("STATIC INTELLIGENCE · PYTHON")
+
+if submitted:
+    st.session_state.pop("analysis", None)
+    if not location.strip():
+        st.error("Enter a repository path or GitHub URL to continue.")
+    else:
+        try:
+            with st.spinner("Discovering modules and mapping dependencies…"):
+                root = clone_github(location.strip()).root if mode == "Public GitHub URL" else Path(location.strip())
+                st.session_state.analysis = analyze_repository(root)
+        except Exception as exc:
+            st.error("Analysis could not be completed. Check the input and access permissions.")
+            st.code(f"{type(exc).__name__}: {exc}", language=None)
+
+st.markdown('<div class="eyebrow">Repository intelligence / workspace</div>', unsafe_allow_html=True)
+st.title("Understand change before it happens.")
+st.markdown('<p class="muted">Explore dependencies, assess structural impact, and find connected change opportunities.</p>', unsafe_allow_html=True)
+
+if "analysis" not in st.session_state:
+    st.info("Choose a repository in the sidebar to begin. No repository code is executed.")
+    st.stop()
+
+result = st.session_state.analysis
+data = intelligence_result(result)
+summary = data["summary"]
+metrics = scores(result.graph, result.modules)
+st.success("Analysis complete · static Python inspection")
+repo_col, sha_col = st.columns([2, 3])
+repo_col.caption("REPOSITORY")
+repo_col.text(result.repository.name)
+sha_col.caption("COMMIT SHA")
+sha_col.text(result.repository.commit_sha or "Unavailable · directory is not a committed Git repository")
+
+overview, graph_tab, impact_tab, candidates_tab, integration_tab = st.tabs(["Overview", "Dependency graph", "Change impact", "Ranked candidates", "Integration"])
+with overview:
+    st.subheader("Repository overview")
+    row = st.columns(6)
+    for col, label, value in zip(row, ["Python files", "Source lines", "Functions & methods", "Classes", "Dependencies", "Cycles"], [summary["total_python_files"], summary["total_source_lines"], summary["total_functions_and_methods"], summary["total_classes"], summary["internal_dependencies"], len(summary["circular_dependency_groups"])]):
+        col.metric(label, value)
+    st.caption(f"{summary['parsed_modules']} modules parsed · {summary['external_or_unresolved_imports']} external or unresolved import records")
+    st.info("Impact describes possible structural reachability, not observed runtime behavior. Dynamic and conditional imports may be incomplete; scores are heuristics, not task difficulty.")
+    with st.expander(f"Analysis warnings ({len(result.warnings)}) and limitations", expanded=bool(result.warnings)):
+        if result.warnings:
+            for warning in result.warnings:
+                st.text(warning)
+        else:
+            st.write("No parsing or discovery warnings were recorded.")
+        st.caption("Source totals include only parsed, unambiguous modules. External and unresolved import records may include attributes; filesystem checks are not atomic against concurrent changes.")
+        if result.unresolved_imports:
+            st.caption("Import issues")
+            st.dataframe(result.unresolved_imports, hide_index=True, use_container_width=True)
+
+if result.modules:
+    selected = st.selectbox("Inspect a module", sorted(result.modules), key="selected_module")
+    impact = impact_for(result.graph, selected)
+    with graph_tab:
+        st.subheader("Dependency map")
+        st.caption("Arrows point from the importing module to the imported module. Select a module above to highlight its dependents; drag nodes and zoom to explore.")
+        st.markdown("🟨 Selected　 🟩 Direct dependent　 🟪 Indirect dependent　 🔵 Low / medium impact　 🟠 High impact · node size increases with structural score")
+        components.html(prepare_graph(result, selected).generate_html(), height=585, scrolling=False)
+    with impact_tab:
+        st.subheader("Change impact explorer")
+        code, structural, direct, affected = st.columns(4)
+        code.metric("Code complexity", f"{metrics[selected]['code_complexity']:.2f} / 100")
+        structural.metric("Structural impact", f"{metrics[selected]['structural_impact']:.2f} / 100")
+        direct.metric("Direct dependents", len(impact.direct_dependents))
+        affected.metric("Potentially affected", len(impact.potentially_affected))
+        st.caption("These are static indicators, not proof of runtime impact.")
+        st.write("**Score measurements**")
+        st.json(metrics[selected]["measurements"], expanded=True)
+        st.caption("Code: lines 25% (cap 300), functions 20% (15), classes 15% (5), cyclomatic estimate 40% (30). Structural: incoming 30% (10), outgoing 15% (10), reachable dependents 40% (20), cycle 15% (yes/no). Each measure is capped and normalized before weighting.")
+        st.write("**Dependency distances**")
+        if impact.distances:
+            st.dataframe([{"Module": n, "Distance": d, "Relationship": "Direct" if n in impact.direct_dependents else "Indirect"} for n, d in impact.distances.items()], hide_index=True, use_container_width=True)
+        else:
+            st.write("No downstream dependents were identified.")
+        st.caption("Cycle involvement")
+        st.text(", ".join(impact.circular_with) if impact.circular_with else "None detected")
+else:
+    with graph_tab:
+        st.info("No parsable Python modules were found.")
+    with impact_tab:
+        st.info("No modules are available to inspect.")
+
+with candidates_tab:
+    st.subheader("Ranked change candidates")
+    st.caption("Connected modules ranked by the engine's explainable structural and code heuristics.")
+    if not result.candidates:
+        st.info("No connected candidates met the ranking criteria.")
+    for index, candidate in enumerate(result.candidates, 1):
+        with st.container(border=True):
+            a, b = st.columns([5, 1])
+            a.text(f"{index:02d}  {candidate.module}")
+            b.metric("Rank score", f"{candidate.ranking_score:.2f}")
+            st.caption(f"Code {metrics[candidate.module]['code_complexity']:.2f} / 100 · Structural {metrics[candidate.module]['structural_impact']:.2f} / 100")
+            for reason in candidate.explanation:
+                st.text(reason)
+            st.caption("Potentially affected modules")
+            st.text(", ".join(candidate.potentially_affected) or "None")
+
+with integration_tab:
+    st.subheader("Integration readiness")
+    st.write("Download a provisional, pseudonymized intelligence report. Module names, source content, paths, and diagnostic text are omitted; dependency structure and scores can still be sensitive.")
+    st.download_button("Download intelligence JSON", safe_export(result), file_name="repository-intelligence.json", mime="application/json")
+    st.divider()
+    st.subheader("Task generation & validation")
+    st.info("Reserved for the teammate's future integration. Challenge generation and validation are not connected.")

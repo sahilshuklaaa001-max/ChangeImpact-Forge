@@ -1,6 +1,6 @@
 # ChangeImpact Forge
 
-ChangeImpact Forge is a two-developer Innodata hackathon project intended to analyze Python repositories, map dependencies and change impact, and support the generation and validation of realistic multi-module coding challenges. The static repository intelligence engine is the current milestone; generation and validation belong to the teammate.
+ChangeImpact Forge is a two-developer Innodata hackathon project intended to analyze Python repositories, map dependencies and change impact, and support the generation and validation of realistic multi-module coding challenges. The repository intelligence engine and dashboard are implemented; generation and validation belong to the teammate.
 
 ## Proposed architecture
 
@@ -27,7 +27,17 @@ ChangeImpact-Forge/
 └── data/clones/         # local, ignored repository copies
 ```
 
-This layout was approved; visualization, dashboard, integration, and docs directories are not yet implemented. The teammate's implementation may live separately. The intended stack is Python, AST, NetworkX, GitPython, Pydantic, Streamlit, Pyvis and Pytest.
+The dashboard and graph visualization live in `src/changeimpact_forge/dashboard`; the teammate's implementation may live separately. The intended stack is Python, AST, NetworkX, GitPython, Pydantic, Streamlit, Pyvis and Pytest.
+
+## Launch the dashboard
+
+From the project root in PowerShell, using a working virtual environment with Streamlit, Pyvis, NetworkX and GitPython installed:
+
+```powershell
+& (Join-Path $PWD '.venv\Scripts\python.exe') -m streamlit run src/changeimpact_forge/dashboard/app.py
+```
+
+On macOS or Linux use `.venv/bin/python -m streamlit run src/changeimpact_forge/dashboard/app.py`. Enter a local path or public GitHub HTTPS URL and press **Analyze Repository**. The button explicitly initiates cloning for URLs. A previous clone at the same workspace destination is not overwritten; select it as a local directory or use a different workspace after review. The dashboard runs static analysis and does not import analyzed source. Graph node selection is controlled by the module selector; nodes can be dragged and the graph zoomed. Large graphs may render slowly. The downloadable provisional report pseudonymizes module IDs and omits paths, names, source and diagnostic text, but graph structure, scores and the commit SHA can still be sensitive. Review before sharing. Teammate-owned generation and validation are not yet connected.
 
 ## Repository intelligence engine
 
