@@ -68,3 +68,35 @@ Proposed additions for discussion: an explicit schema version, commit SHA and wo
 ## Environment status
 
 The project virtual environment uses Python 3.13.14. Python and the planned third-party imports were verified outside the Codex sandbox; the interpreter could not start inside it. Keep secrets in local environment variables or other untracked configuration.
+
+
+## AI Engine Setup & Usage (`feature/ai-engine`)
+
+### Prerequisites
+- Python 3.11+ (verified with Python 3.14.6)
+- Git (`git apply`)
+- **Docker** (required for isolated 3-stage validation; direct host execution of untrusted repository code is disabled)
+- An OpenAI API key (`OPENAI_API_KEY`) or Gemini API key (`GEMINI_API_KEY` with OpenAI-compatible endpoint)
+
+### Setup
+1. Create a virtual environment and install dependencies:
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   ```
+2. Copy `.env.example` to `.env` and set your credentials (never commit `.env`):
+   - For OpenAI: set `OPENAI_API_KEY=...` and `OPENAI_MODEL=gpt-4o-mini`
+   - For Gemini: set `GEMINI_API_KEY=...`, `OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/`, and `OPENAI_MODEL=gemini-3.5-flash-lite`
+
+### Running the Pipeline
+```powershell
+.\.venv\Scripts\python.exe main.py <path-to-python-repo> --output outputs --max-tasks 2 --max-repairs 2
+```
+Optional flags:
+- `--target <relative_path>`: restrict task generation to dashboard-selected impact target(s) (repeatable)
+- `--allow-no-baseline-tests`: allow repositories without existing Pytest tests to pass Stage 1 baseline
+
+### Running Tests
+```powershell
+.\.venv\Scripts\python.exe -m pytest -v
+```
