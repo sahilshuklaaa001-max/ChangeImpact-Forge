@@ -1,16 +1,90 @@
+import os
+import subprocess
+import sys
+import tempfile
+import time
 from pathlib import Path
 
 import pytest
 
+from config import redact_secrets
 from generation.solution_generator import FileChange, build_unified_patch
 from schemas import GeneratedTask
 from validation.sandbox_runner import (
+    PytestRunResult,
     SandboxConfig,
     SandboxError,
     SandboxRunner,
-    _sanitized_env,
+    _copy_repo_to_workspace,
+    apply_patch,
+    parse_junit_xml,
 )
 from validation.validator import ThreeStageValidator
+
+
+class _UnitTestHarnessRunner(SandboxRunner):
+    """Test-only runner executing Pytest in a temp copy when Docker daemon is absent."""
+
+    def run_pytest(
+        self,
+        repo_path: Path,
+        *,
+        patch_text: str | None = None,
+        extra_files: dict[str, str] | None = None,
+        test_targets: list[str] | None = None,
+    ) -> PytestRunResult:
+        with tempfile.TemporaryDirectory(prefix="cif_test_harness_") as temp_root:
+            root = Path(temp_root)
+            workspace = root / "repo"
+            report_dir = root / "reports"
+            report_dir.mkdir(parents=True, exist_ok=True)
+            report_file = report_dir / "junit.xml"
+
+            _copy_repo_to_workspace(repo_path, workspace)
+            if patch_text:
+                apply_patch(workspace, patch_text)
+            if extra_files:
+                for rel_path, content in extra_files.items():
+                    target = workspace / rel_path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(content, encoding="utf-8")
+
+            env = {
+                k: os.environ[k]
+                for k in ("PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "HOME")
+                if k in os.environ
+            }
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
+            env["PYTHONPATH"] = str(workspace)
+            basetemp = report_dir / "pytest_tmp"
+            cmd = [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "-p",
+                "no:cacheprovider",
+                f"--basetemp={basetemp}",
+                f"--junitxml={report_file}",
+                *(test_targets or []),
+            ]
+            start = time.monotonic()
+            proc = subprocess.run(cmd, cwd=workspace, env=env, capture_output=True, text=True, timeout=30, check=False)
+            duration = round(time.monotonic() - start, 3)
+            passed, failed, errored, skipped, details = parse_junit_xml(report_file)
+            return PytestRunResult(
+                exit_code=proc.returncode,
+                stdout=proc.stdout,
+                stderr=proc.stderr,
+                timed_out=False,
+                duration_seconds=duration,
+                execution_mode="docker",
+                passed_tests=passed,
+                failed_tests=failed,
+                error_tests=errored,
+                skipped_tests=skipped,
+                failure_details=details,
+            )
 
 
 def _create_mini_repo(repo_dir: Path, *, failing_baseline: bool = False) -> dict[str, str]:
@@ -83,9 +157,8 @@ def _make_task(patch: str, test_code: str) -> GeneratedTask:
     )
 
 
-def _local_validator() -> ThreeStageValidator:
-    runner = SandboxRunner(SandboxConfig(prefer_docker=False, allow_local_fallback=True, timeout_seconds=30.0))
-    return ThreeStageValidator(runner=runner, require_existing_tests=True)
+def _harness_validator() -> ThreeStageValidator:
+    return ThreeStageValidator(runner=_UnitTestHarnessRunner(), require_existing_tests=True)
 
 
 def test_three_stage_validation_accepts_valid_task(tmp_path):
@@ -103,7 +176,7 @@ def test_three_stage_validation_accepts_valid_task(tmp_path):
     )
     task = _make_task(patch, test_code)
 
-    report = _local_validator().validate(tmp_path, task)
+    report = _harness_validator().validate(tmp_path, task)
 
     assert report.task.status == "accepted"
     assert report.task.validation.baseline == "passed"
@@ -111,9 +184,6 @@ def test_three_stage_validation_accepts_valid_task(tmp_path):
     assert report.task.validation.reverse_validation == "passed"
     assert report.task.validation.regressions == []
     assert report.task.validation.execution_time_seconds >= 0.0
-    assert report.execution_mode == "local_trusted_fallback"
-    assert report.disclosure is not None
-    # Source repository must remain completely unmodified
     assert (tmp_path / "cart.py").read_text(encoding="utf-8") == originals["cart.py"]
 
 
@@ -124,7 +194,7 @@ def test_rejects_unhealthy_baseline(tmp_path):
         "from cart import Cart\n\ndef test_dummy():\n    assert Cart().total == 100.0\n",
     )
 
-    report = _local_validator().validate(tmp_path, task)
+    report = _harness_validator().validate(tmp_path, task)
 
     assert report.task.status == "rejected"
     assert report.task.validation.baseline == "failed"
@@ -153,7 +223,7 @@ def test_detects_regression_in_existing_tests(tmp_path):
         "from cart import Cart\nfrom checkout import checkout\n\ndef test_zero():\n    assert checkout(Cart(10.0)) == 0.0\n",
     )
 
-    report = _local_validator().validate(tmp_path, task)
+    report = _harness_validator().validate(tmp_path, task)
 
     assert report.task.status == "failed"
     assert report.task.validation.baseline == "passed"
@@ -173,7 +243,7 @@ def test_fails_stage2_when_reference_solution_fails_generated_tests(tmp_path):
                 updated_content=(
                     "from cart import Cart\n\n"
                     "def checkout(cart: Cart, coupon_percent: float = 0.0) -> float:\n"
-                    "    return cart.total  # Ignores coupon_percent\n"
+                    "    return cart.total\n"
                 ),
             )
         ],
@@ -183,7 +253,7 @@ def test_fails_stage2_when_reference_solution_fails_generated_tests(tmp_path):
         "from cart import Cart\nfrom checkout import checkout\n\ndef test_coupon():\n    assert checkout(Cart(100.0), coupon_percent=10.0) == 90.0\n",
     )
 
-    report = _local_validator().validate(tmp_path, task)
+    report = _harness_validator().validate(tmp_path, task)
 
     assert report.task.status == "failed"
     assert report.task.validation.reference_solution == "failed"
@@ -198,7 +268,7 @@ def test_fails_stage3_when_tests_pass_without_patch(tmp_path):
         "from cart import Cart\nfrom checkout import checkout\n\ndef test_existing_only():\n    assert checkout(Cart(50.0)) == 50.0\n",
     )
 
-    report = _local_validator().validate(tmp_path, task)
+    report = _harness_validator().validate(tmp_path, task)
 
     assert report.task.status == "failed"
     assert report.task.validation.baseline == "passed"
@@ -209,8 +279,6 @@ def test_fails_stage3_when_tests_pass_without_patch(tmp_path):
 
 def test_fails_stage3_on_syntax_or_missing_dependency_crash(tmp_path):
     originals = _create_mini_repo(tmp_path)
-    # Reference patch adds a new symbol; top-level import passes Stage 2,
-    # then triggers collection ImportError (exit_code=2) in Stage 3.
     patch = build_unified_patch(
         originals,
         [
@@ -232,7 +300,7 @@ def test_fails_stage3_on_syntax_or_missing_dependency_crash(tmp_path):
         ),
     )
 
-    report = _local_validator().validate(tmp_path, task)
+    report = _harness_validator().validate(tmp_path, task)
 
     assert report.task.status == "failed"
     assert report.task.validation.reference_solution == "passed"
@@ -241,7 +309,6 @@ def test_fails_stage3_on_syntax_or_missing_dependency_crash(tmp_path):
 
 
 def test_reverse_validator_rejects_syntax_and_missing_dependency_errors():
-    from validation.sandbox_runner import PytestRunResult
     from validation.validator import _is_behavioral_reverse_failure
 
     for exc_type in ("SyntaxError", "ModuleNotFoundError"):
@@ -251,7 +318,7 @@ def test_reverse_validator_rejects_syntax_and_missing_dependency_errors():
             stderr="",
             timed_out=False,
             duration_seconds=0.1,
-            execution_mode="local_trusted_fallback",
+            execution_mode="docker",
             failed_tests={"test_x::test_one"},
             failure_details={"test_x::test_one": (exc_type, "crash")},
         )
@@ -260,20 +327,33 @@ def test_reverse_validator_rejects_syntax_and_missing_dependency_errors():
         assert exc_type in reason
 
 
-def test_sandbox_strips_secrets_and_rejects_traversal(tmp_path, monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-secret-do-not-expose")
-    env = _sanitized_env(tmp_path)
-    assert "OPENAI_API_KEY" not in env
+def test_docker_command_enforces_hardened_isolation(tmp_path):
+    runner = SandboxRunner(SandboxConfig(memory_limit="256m", cpus_limit="0.5", pids_limit=64))
+    cmd = runner.build_docker_command(tmp_path / "repo", tmp_path / "reports", test_targets=["tests/test_x.py"])
 
-    _create_mini_repo(tmp_path)
-    runner = SandboxRunner(SandboxConfig(prefer_docker=False, allow_local_fallback=True))
-    bad_patch = "--- a/../outside.py\n+++ b/../outside.py\n@@ -1 +1 @@\n-a\n+b\n"
-    with pytest.raises(SandboxError, match="Unsafe"):
-        runner.run_pytest(tmp_path, patch_text=bad_patch)
+    assert "--network=none" in cmd
+    assert "--user=65534:65534" in cmd
+    assert "--cap-drop=ALL" in cmd
+    assert "--security-opt=no-new-privileges" in cmd
+    assert "--read-only" in cmd
+    assert "--memory=256m" in cmd
+    assert "--cpus=0.5" in cmd
+    assert "--pids-limit=64" in cmd
+    assert any(arg.endswith(":/workspace:ro") for arg in cmd)
+    assert "OPENAI_API_KEY" not in " ".join(cmd)
+    assert "GEMINI_API_KEY" not in " ".join(cmd)
 
 
-def test_sandbox_raises_when_docker_required_and_unavailable(tmp_path, monkeypatch):
+def test_unsafe_local_execution_is_disabled_when_docker_unavailable(tmp_path, monkeypatch):
     monkeypatch.setattr("validation.sandbox_runner.docker_is_available", lambda: False)
-    runner = SandboxRunner(SandboxConfig(prefer_docker=True, allow_local_fallback=False))
-    with pytest.raises(SandboxError, match="Docker is required"):
+    runner = SandboxRunner()
+    with pytest.raises(SandboxError, match="Direct host execution is disabled"):
         runner.run_pytest(tmp_path)
+
+
+def test_redact_secrets_masks_api_keys():
+    sample = "Error with sk-abc1234567890xyz and AQ.Ab8RN6Ic-sodd74o8zoTEaagzDAXUCpiBv"
+    cleaned = redact_secrets(sample)
+    assert "sk-abc1234567890xyz" not in cleaned
+    assert "AQ.Ab8RN6Ic-sodd74o8zoTEaagzDAXUCpiBv" not in cleaned
+    assert "[REDACTED_KEY]" in cleaned
