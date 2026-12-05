@@ -36,6 +36,7 @@ def build_task_generation_prompt(
     *,
     max_tasks: int = 3,
     categories: Sequence[TaskCategory] | None = None,
+    selected_targets: Sequence[str] | None = None,
     max_source_chars_per_file: int = 4000,
 ) -> str:
     """Build a bounded, injection-hardened prompt from repository analysis data."""
@@ -57,12 +58,20 @@ def build_task_generation_prompt(
             }
         )
 
+    selected_set = {s.strip() for s in selected_targets if s.strip()} if selected_targets else set()
+    candidates_to_include = (
+        [c for c in analysis.impact_candidates if c.target_file in selected_set]
+        if selected_set
+        else list(analysis.impact_candidates)
+    )
+
     payload = {
         "repository_name": analysis.repository_name,
         "commit_sha": analysis.commit_sha,
         "language": analysis.language,
         "dependencies": analysis.dependencies,
-        "impact_candidates": [c.model_dump() for c in analysis.impact_candidates],
+        "impact_candidates": [c.model_dump() for c in candidates_to_include],
+        "selected_impact_targets": sorted(selected_set) if selected_set else [],
         "files": files_payload,
     }
 
@@ -71,11 +80,17 @@ def build_task_generation_prompt(
         if categories
         else "Choose diverse categories appropriate to the codebase."
     )
+    target_instruction = (
+        f"Each task MUST involve at least one of these selected target modules: {', '.join(sorted(selected_set))}.\n"
+        if selected_set
+        else ""
+    )
 
     serialized = json.dumps(payload, indent=2)
     return (
         f"Generate up to {max_tasks} realistic multi-module coding task(s) for this repository.\n"
         f"{category_instruction}\n"
+        f"{target_instruction}"
         "Every proposed task MUST list at least 2 connected file paths in `affected_files`.\n\n"
         "<repository_data>\n"
         f"{serialized}\n"
@@ -163,7 +178,7 @@ TEST DESIGN RULES:
    - Edge cases and invalid input handling,
    - Backward compatibility and regression checks for existing behavior.
 3. Evaluate observable behavior (return values, raised exceptions, state changes); do not depend on private implementation details.
-4. NEVER write trivial tests (such as `assert True`, `pass`, or empty tests) and NEVER mock away the core behavior under test.
+4. Every single `test_*` function MUST contain at least one explicit `assert <expression>` or `with pytest.raises(...):` statement. NEVER write a test function without an explicit assertion, NEVER write trivial tests (such as `assert True`, `pass`, or `assert 1 == 1`), and NEVER mock away the core behavior under test.
 5. Import the actual target repository modules directly.
 """
 
