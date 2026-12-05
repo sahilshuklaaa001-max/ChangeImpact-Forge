@@ -207,3 +207,42 @@ def test_prompt_escapes_delimiter_and_truncates_large_source():
     assert prompt.count("</repository_data>") == 1
     assert "< /repository_data>" in prompt
     assert "[TRUNCATED]" in prompt
+
+
+def test_selected_targets_enforces_dashboard_selection():
+    analysis = _mock_shopping_analysis()
+    batch = TaskGenerationBatch(
+        tasks=[
+            ProposedTask(
+                title="Ignore selected target",
+                description="Only touches cart and checkout, ignores payment.",
+                category="feature_addition",
+                affected_files=["cart.py", "checkout.py"],
+                acceptance_criteria=["Works"],
+            ),
+            ProposedTask(
+                title="Includes selected payment target",
+                description="Updates payment and checkout together.",
+                category="error_handling",
+                affected_files=["payment.py", "checkout.py"],
+                acceptance_criteria=["Payment errors propagate cleanly"],
+            ),
+        ]
+    )
+    generator = TaskGenerator(_StubLLMClient(batch))
+
+    tasks = generator.generate_tasks(analysis, selected_targets=["payment.py"])
+
+    assert len(tasks) == 1
+    assert tasks[0].title == "Includes selected payment target"
+    assert "payment.py" in tasks[0].affected_files
+
+
+def test_unknown_selected_target_raises_without_calling_llm():
+    analysis = _mock_shopping_analysis()
+    stub_llm = _StubLLMClient(TaskGenerationBatch(tasks=[]))
+    generator = TaskGenerator(stub_llm)
+
+    with pytest.raises(TaskGenerationError, match="not found in repository analysis"):
+        generator.generate_tasks(analysis, selected_targets=["missing.py"])
+    assert stub_llm.calls == []
