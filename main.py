@@ -10,6 +10,7 @@ import shutil
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
+from typing import Callable, Sequence
 
 if shutil.which("git") is None:
     _git_cmd_dir = Path(r"C:\Program Files\Git\cmd")
@@ -24,7 +25,7 @@ from changeimpact_forge import analyze_repository  # noqa: E402
 from changeimpact_forge.ingestion.repository import read_source  # noqa: E402
 from changeimpact_forge.models import Analysis  # noqa: E402
 
-from config import Settings, load_settings  # noqa: E402
+from config import Settings, load_settings, redact_secrets  # noqa: E402
 from export.benchmark_exporter import BenchmarkExporter  # noqa: E402
 from generation.llm_client import LLMClient, LLMClientError  # noqa: E402
 from generation.repair_agent import RepairAgent  # noqa: E402
@@ -35,12 +36,15 @@ from schemas import (  # noqa: E402
     AnalyzedFile,
     GeneratedTask,
     ImpactCandidate,
+    ProgressEvent,
     RepositoryAnalysisInput,
 )
-from validation.sandbox_runner import SandboxConfig, SandboxRunner  # noqa: E402
+from validation.sandbox_runner import SandboxConfig, SandboxError, SandboxRunner  # noqa: E402
 from validation.validator import ThreeStageValidator  # noqa: E402
 
 logger = logging.getLogger(__name__)
+
+ProgressCallback = Callable[[ProgressEvent], None]
 
 
 @dataclass
@@ -80,6 +84,27 @@ def _is_test_file(rel_path: str) -> bool:
         return True
     filename = parts[-1]
     return filename.startswith("test_") or filename.endswith("_test.py")
+
+
+def _emit(
+    callback: ProgressCallback | None,
+    *,
+    stage: str,
+    status: str,
+    message: str,
+    progress_percent: int,
+    task_id: str | None = None,
+) -> None:
+    if callback is not None:
+        callback(
+            ProgressEvent(
+                stage=stage,
+                status=status,  # type: ignore[arg-type]
+                message=redact_secrets(message),
+                progress_percent=progress_percent,
+                task_id=task_id,
+            )
+        )
 
 
 def analysis_to_input(
@@ -174,27 +199,37 @@ def run_pipeline(
     output_dir: str | Path = "outputs",
     max_tasks: int = 2,
     max_repair_attempts: int = 2,
-    prefer_docker: bool = True,
-    allow_local_fallback: bool = True,
+    selected_targets: Sequence[str] | None = None,
     require_existing_tests: bool = True,
     llm_client: LLMClient | None = None,
+    sandbox_runner: SandboxRunner | None = None,
     settings: Settings | None = None,
+    on_progress: ProgressCallback | None = None,
 ) -> PipelineResult:
-    """Run repository analysis, generation, validation, repair, and export end-to-end."""
+    """Run repository analysis, generation, Docker validation, repair, and export."""
+    _emit(
+        on_progress,
+        stage="analysis",
+        status="started",
+        message="Analyzing repository structure and dependencies.",
+        progress_percent=5,
+    )
     raw_analysis = analyze_repository(repo_path)
     analysis_input = analysis_to_input(raw_analysis)
+    _emit(
+        on_progress,
+        stage="analysis",
+        status="completed",
+        message=f"Analyzed {len(analysis_input.files)} source module(s).",
+        progress_percent=15,
+    )
 
     client = llm_client or LLMClient(settings=settings or load_settings())
     task_gen = TaskGenerator(client)
     solution_gen = SolutionGenerator(client)
     test_gen = TestGenerator(client)
 
-    runner = SandboxRunner(
-        SandboxConfig(
-            prefer_docker=prefer_docker,
-            allow_local_fallback=allow_local_fallback,
-        )
-    )
+    runner = sandbox_runner or SandboxRunner(SandboxConfig())
     validator = ThreeStageValidator(
         runner=runner,
         require_existing_tests=require_existing_tests,
@@ -206,27 +241,96 @@ def run_pipeline(
     )
     exporter = BenchmarkExporter()
 
-    proposed_tasks = task_gen.generate_tasks(analysis_input, max_tasks=max_tasks)
+    _emit(
+        on_progress,
+        stage="task_generation",
+        status="started",
+        message="Generating dependency-aware coding tasks.",
+        progress_percent=20,
+    )
+    proposed_tasks = task_gen.generate_tasks(
+        analysis_input,
+        max_tasks=max_tasks,
+        selected_targets=selected_targets,
+    )
+    _emit(
+        on_progress,
+        stage="task_generation",
+        status="completed",
+        message=f"Generated {len(proposed_tasks)} candidate task(s).",
+        progress_percent=35,
+    )
+
     final_tasks: list[GeneratedTask] = []
     exported_packages: list[str] = []
     errors: list[str] = []
+    total = max(len(proposed_tasks), 1)
 
-    for task in proposed_tasks:
+    for index, task in enumerate(proposed_tasks):
+        base_pct = 35 + int((index / total) * 60)
+        _emit(
+            on_progress,
+            stage="solution_generation",
+            status="started",
+            message=f"Generating reference solution for {task.task_id}.",
+            progress_percent=base_pct + 5,
+            task_id=task.task_id,
+        )
         try:
             task_with_patch = solution_gen.generate_solution(task, analysis_input)
+            _emit(
+                on_progress,
+                stage="test_generation",
+                status="started",
+                message=f"Generating independent Pytest suite for {task.task_id}.",
+                progress_percent=base_pct + 15,
+                task_id=task.task_id,
+            )
             task_with_tests = test_gen.generate_tests(task_with_patch, analysis_input)
         except (LLMClientError, SolutionGenerationError, TestGenerationError) as exc:
-            err_msg = f"{task.task_id}: generation failed: {exc}"
+            err_msg = redact_secrets(f"{task.task_id}: generation failed: {exc}")
             logger.warning(err_msg)
             errors.append(err_msg)
             final_tasks.append(task.model_copy(update={"status": "failed"}))
+            _emit(
+                on_progress,
+                stage="generation",
+                status="failed",
+                message=err_msg,
+                progress_percent=base_pct + 20,
+                task_id=task.task_id,
+            )
             continue
 
-        report = repair_agent.validate_and_repair(
-            raw_analysis.repository.root,
-            task_with_tests,
-            analysis_input,
+        _emit(
+            on_progress,
+            stage="validation",
+            status="in_progress",
+            message=f"Running 3-stage Docker validation for {task.task_id}.",
+            progress_percent=base_pct + 30,
+            task_id=task.task_id,
         )
+        try:
+            report = repair_agent.validate_and_repair(
+                raw_analysis.repository.root,
+                task_with_tests,
+                analysis_input,
+            )
+        except SandboxError as exc:
+            err_msg = redact_secrets(f"{task.task_id}: sandbox execution failed: {exc}")
+            logger.error(err_msg)
+            errors.append(err_msg)
+            final_tasks.append(task_with_tests.model_copy(update={"status": "failed"}))
+            _emit(
+                on_progress,
+                stage="validation",
+                status="failed",
+                message=err_msg,
+                progress_percent=base_pct + 45,
+                task_id=task.task_id,
+            )
+            continue
+
         final_tasks.append(report.task)
 
         if report.task.status == "accepted":
@@ -239,8 +343,33 @@ def run_pipeline(
                 report=report,
             )
             exported_packages.append(str(pkg_dir))
+            _emit(
+                on_progress,
+                stage="export",
+                status="completed",
+                message=f"Verified and exported {challenge_name} for {task.task_id}.",
+                progress_percent=base_pct + 55,
+                task_id=task.task_id,
+            )
         elif report.failure_reason:
-            errors.append(f"{report.task.task_id}: {report.failure_reason}")
+            err_msg = redact_secrets(f"{report.task.task_id}: {report.failure_reason}")
+            errors.append(err_msg)
+            _emit(
+                on_progress,
+                stage="validation",
+                status="failed",
+                message=err_msg,
+                progress_percent=base_pct + 55,
+                task_id=task.task_id,
+            )
+
+    _emit(
+        on_progress,
+        stage="pipeline",
+        status="completed",
+        message=f"Completed pipeline: {sum(1 for t in final_tasks if t.status == 'accepted')} accepted.",
+        progress_percent=100,
+    )
 
     return PipelineResult(
         repository_name=analysis_input.repository_name,
@@ -274,9 +403,11 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         help="Maximum automatic repair attempts per failed task (default: 2).",
     )
     parser.add_argument(
-        "--require-docker",
-        action="store_true",
-        help="Fail instead of using local trusted fallback if Docker is unavailable.",
+        "--target",
+        action="append",
+        dest="selected_targets",
+        default=None,
+        help="Target file path(s) selected on the dashboard (repeatable).",
     )
     parser.add_argument(
         "--allow-no-baseline-tests",
@@ -294,7 +425,7 @@ def main(argv: list[str] | None = None) -> int:
         output_dir=args.output,
         max_tasks=args.max_tasks,
         max_repair_attempts=args.max_repairs,
-        allow_local_fallback=not args.require_docker,
+        selected_targets=args.selected_targets,
         require_existing_tests=not args.allow_no_baseline_tests,
     )
     print(json.dumps(result.to_dict(), indent=2))
@@ -303,4 +434,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
