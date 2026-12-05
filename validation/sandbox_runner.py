@@ -1,4 +1,4 @@
-"""Isolated disposable execution environment for running repository tests."""
+"""Docker-only isolated execution environment for running repository tests."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
@@ -14,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Literal
 
-ExecutionMode = Literal["docker", "local_trusted_fallback"]
+ExecutionMode = Literal["docker"]
 
 _IGNORED_COPY_DIRS = {
     ".venv",
@@ -27,22 +26,15 @@ _IGNORED_COPY_DIRS = {
     "tmp",
 }
 
-_LOCAL_FALLBACK_DISCLOSURE = (
-    "Executed in a disposable local temporary workspace (Docker unavailable); "
-    "restrict to reviewed, trusted repositories only."
-)
-
 
 class SandboxError(RuntimeError):
-    """Raised when sandbox setup, patch application, or execution fails."""
+    """Raised when Docker is unavailable or sandbox setup/execution fails."""
 
 
 @dataclass(frozen=True)
 class SandboxConfig:
-    """Configuration controlling isolated execution."""
+    """Configuration controlling strict Docker container isolation."""
 
-    prefer_docker: bool = True
-    allow_local_fallback: bool = True
     docker_image: str = "python:3.13-slim"
     timeout_seconds: float = 60.0
     memory_limit: str = "512m"
@@ -52,14 +44,14 @@ class SandboxConfig:
 
 @dataclass
 class PytestRunResult:
-    """Structured result from executing Pytest inside an isolated workspace."""
+    """Structured result from executing Pytest inside an isolated Docker container."""
 
     exit_code: int
     stdout: str
     stderr: str
     timed_out: bool
     duration_seconds: float
-    execution_mode: ExecutionMode
+    execution_mode: ExecutionMode = "docker"
     disclosure: str | None = None
     passed_tests: set[str] = field(default_factory=set)
     failed_tests: set[str] = field(default_factory=set)
@@ -204,21 +196,6 @@ def revert_patch(workspace: Path, patch_text: str) -> None:
         patch_file.unlink(missing_ok=True)
 
 
-def _sanitized_env(workspace: Path) -> dict[str, str]:
-    """Build a minimal environment without API keys or host credentials."""
-    env: dict[str, str] = {}
-    for key in ("PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "HOME"):
-        value = os.environ.get(key)
-        if value is not None:
-            env[key] = value
-    env["PYTHONDONTWRITEBYTECODE"] = "1"
-    pythonpath_parts = [str(workspace)]
-    if (workspace / "src").is_dir():
-        pythonpath_parts.insert(0, str(workspace / "src"))
-    env["PYTHONPATH"] = os.pathsep.join(pythonpath_parts)
-    return env
-
-
 def parse_junit_xml(report_path: Path) -> tuple[
     set[str],
     set[str],
@@ -273,21 +250,56 @@ def _extract_exception_type(element: ET.Element) -> str:
 
 
 class SandboxRunner:
-    """Runs Pytest in an isolated, disposable copy of a repository."""
+    """Runs Pytest exclusively inside a hardened, disposable Docker container."""
 
     def __init__(self, config: SandboxConfig | None = None) -> None:
         self.config = config or SandboxConfig()
 
-    def resolve_execution_mode(self) -> tuple[ExecutionMode, str | None]:
-        """Determine whether to use Docker or the disclosed trusted fallback."""
-        if self.config.prefer_docker and docker_is_available():
-            return "docker", None
-        if self.config.allow_local_fallback:
-            return "local_trusted_fallback", _LOCAL_FALLBACK_DISCLOSURE
-        raise SandboxError(
-            "Docker is required for isolated execution but is unavailable, "
-            "and local fallback is disabled."
-        )
+    def build_docker_command(
+        self,
+        workspace: Path,
+        report_dir: Path,
+        *,
+        test_targets: list[str] | None = None,
+    ) -> list[str]:
+        """Construct a hardened Docker run command with network/FS/resource limits."""
+        pythonpath = "/workspace/src:/workspace" if (workspace / "src").is_dir() else "/workspace"
+        pytest_args = list(test_targets or [])
+        return [
+            "docker",
+            "run",
+            "--rm",
+            "--network=none",
+            "--user=65534:65534",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
+            f"--memory={self.config.memory_limit}",
+            f"--cpus={self.config.cpus_limit}",
+            f"--pids-limit={self.config.pids_limit}",
+            "--read-only",
+            "--tmpfs",
+            "/tmp:rw,noexec,nosuid,size=128m",
+            "-e",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "-e",
+            f"PYTHONPATH={pythonpath}",
+            "-v",
+            f"{workspace}:/workspace:ro",
+            "-v",
+            f"{report_dir}:/reports:rw",
+            "-w",
+            "/workspace",
+            self.config.docker_image,
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "--basetemp=/tmp/pytest",
+            "--junitxml=/reports/junit.xml",
+            *pytest_args,
+        ]
 
     def run_pytest(
         self,
@@ -297,8 +309,12 @@ class SandboxRunner:
         extra_files: dict[str, str] | None = None,
         test_targets: list[str] | None = None,
     ) -> PytestRunResult:
-        """Copy `repo_path` into a temp workspace, apply optional patch/files, and run Pytest."""
-        mode, disclosure = self.resolve_execution_mode()
+        """Copy `repo_path` into a temp workspace, apply optional patch/files, and run Pytest in Docker."""
+        if not docker_is_available():
+            raise SandboxError(
+                "Docker is required for isolated execution of untrusted repository code, "
+                "but Docker is unavailable. Direct host execution is disabled."
+            )
 
         with tempfile.TemporaryDirectory(prefix="cif_sandbox_") as temp_root:
             temp_root_path = Path(temp_root)
@@ -322,110 +338,19 @@ class SandboxRunner:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_text(content, encoding="utf-8")
 
-            if mode == "docker":
-                return self._run_in_docker(
-                    workspace,
-                    report_dir,
-                    report_file,
-                    test_targets=test_targets,
-                    disclosure=disclosure,
-                )
-            return self._run_local_disposable(
+            cmd = self.build_docker_command(
                 workspace,
-                report_file,
+                report_dir,
                 test_targets=test_targets,
-                disclosure=disclosure,
             )
+            return self._execute_docker(cmd=cmd, cwd=workspace, report_file=report_file)
 
-    def _run_in_docker(
-        self,
-        workspace: Path,
-        report_dir: Path,
-        report_file: Path,
-        *,
-        test_targets: list[str] | None,
-        disclosure: str | None,
-    ) -> PytestRunResult:
-        pythonpath = "/workspace/src:/workspace" if (workspace / "src").is_dir() else "/workspace"
-        pytest_args = list(test_targets or [])
-        cmd = [
-            "docker",
-            "run",
-            "--rm",
-            "--network=none",
-            "--cap-drop=ALL",
-            "--security-opt=no-new-privileges",
-            f"--memory={self.config.memory_limit}",
-            f"--cpus={self.config.cpus_limit}",
-            f"--pids-limit={self.config.pids_limit}",
-            "--read-only",
-            "--tmpfs",
-            "/tmp:rw,noexec,nosuid,size=128m",
-            "-e",
-            "PYTHONDONTWRITEBYTECODE=1",
-            "-e",
-            f"PYTHONPATH={pythonpath}",
-            "-v",
-            f"{workspace}:/workspace:rw",
-            "-v",
-            f"{report_dir}:/reports:rw",
-            "-w",
-            "/workspace",
-            self.config.docker_image,
-            "python",
-            "-m",
-            "pytest",
-            "-q",
-            "--basetemp=/tmp/pytest",
-            "--junitxml=/reports/junit.xml",
-            *pytest_args,
-        ]
-        return self._execute_subprocess(
-            cmd=cmd,
-            cwd=workspace,
-            env=None,
-            report_file=report_file,
-            mode="docker",
-            disclosure=disclosure,
-        )
-
-    def _run_local_disposable(
-        self,
-        workspace: Path,
-        report_file: Path,
-        *,
-        test_targets: list[str] | None,
-        disclosure: str | None,
-    ) -> PytestRunResult:
-        pytest_args = list(test_targets or [])
-        basetemp_dir = report_file.parent / "pytest_tmp"
-        cmd = [
-            sys.executable,
-            "-m",
-            "pytest",
-            "-q",
-            f"--basetemp={basetemp_dir}",
-            f"--junitxml={report_file}",
-            *pytest_args,
-        ]
-        return self._execute_subprocess(
-            cmd=cmd,
-            cwd=workspace,
-            env=_sanitized_env(workspace),
-            report_file=report_file,
-            mode="local_trusted_fallback",
-            disclosure=disclosure,
-        )
-
-    def _execute_subprocess(
+    def _execute_docker(
         self,
         *,
         cmd: list[str],
         cwd: Path,
-        env: dict[str, str] | None,
         report_file: Path,
-        mode: ExecutionMode,
-        disclosure: str | None,
     ) -> PytestRunResult:
         start = time.monotonic()
         timed_out = False
@@ -433,7 +358,6 @@ class SandboxRunner:
             proc = subprocess.run(
                 cmd,
                 cwd=cwd,
-                env=env,
                 capture_output=True,
                 text=True,
                 timeout=self.config.timeout_seconds,
@@ -457,8 +381,8 @@ class SandboxRunner:
             stderr=stderr,
             timed_out=timed_out,
             duration_seconds=duration,
-            execution_mode=mode,
-            disclosure=disclosure,
+            execution_mode="docker",
+            disclosure=None,
             passed_tests=passed,
             failed_tests=failed,
             error_tests=errored,
