@@ -144,20 +144,36 @@ class TestGenerator:
         self,
         task: GeneratedTask,
         analysis: RepositoryAnalysisInput,
+        *,
+        max_attempts: int = 2,
     ) -> GeneratedTask:
         """Generate and validate Pytest tests for `task` without using reference_patch."""
         if not task.affected_files:
             raise TestGenerationError("Task has no affected_files specified.")
 
         user_prompt = build_test_generation_prompt(task, analysis)
-        proposal = self._llm.generate_structured(
-            system_prompt=TEST_GENERATION_SYSTEM_PROMPT,
-            user_prompt=user_prompt,
-            response_model=ProposedTestSuite,
-        )
-
         target_files = list(task.affected_files) or [f.path for f in analysis.files]
-        validate_test_module(proposal.module_code, target_files)
+        last_error: TestGenerationError | None = None
 
-        normalized_code = proposal.module_code.replace("\r\n", "\n").strip() + "\n"
-        return task.model_copy(update={"generated_tests": [normalized_code]})
+        for attempt in range(1, max_attempts + 1):
+            prompt = user_prompt
+            if last_error is not None:
+                prompt = (
+                    f"{user_prompt}\n\n"
+                    f"PREVIOUS ATTEMPT FAILED VALIDATION ({last_error}). "
+                    "Fix the Python syntax and ensure every `test_*` function has an explicit `assert` or `pytest.raises`."
+                )
+            proposal = self._llm.generate_structured(
+                system_prompt=TEST_GENERATION_SYSTEM_PROMPT,
+                user_prompt=prompt,
+                response_model=ProposedTestSuite,
+            )
+            try:
+                validate_test_module(proposal.module_code, target_files)
+                normalized_code = proposal.module_code.replace("\r\n", "\n").strip() + "\n"
+                return task.model_copy(update={"generated_tests": [normalized_code]})
+            except TestGenerationError as exc:
+                last_error = exc
+
+        assert last_error is not None
+        raise last_error
