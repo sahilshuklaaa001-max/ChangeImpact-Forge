@@ -99,6 +99,7 @@ class TaskGenerator:
         *,
         max_tasks: int = 3,
         categories: Sequence[TaskCategory] | None = None,
+        selected_targets: Sequence[str] | None = None,
     ) -> list[GeneratedTask]:
         """Generate up to max_tasks validated dependency-aware challenges."""
         if max_tasks < 1:
@@ -112,10 +113,31 @@ class TaskGenerator:
                 "cannot generate dependency-aware tasks."
             )
 
+        selected_set = (
+            {s.strip() for s in selected_targets if s.strip()}
+            if selected_targets
+            else set()
+        )
+        if selected_set:
+            unknown_targets = sorted(selected_set - known_files) if known_files else []
+            if unknown_targets:
+                raise TaskGenerationError(
+                    f"Selected target(s) not found in repository analysis: {', '.join(unknown_targets)}"
+                )
+            has_connected_target = any(
+                any(not known_files or nbr in known_files for nbr in adjacency.get(t, ()))
+                for t in selected_set
+            )
+            if not has_connected_target:
+                raise TaskGenerationError(
+                    "Selected impact target(s) have no connected dependent modules."
+                )
+
         user_prompt = build_task_generation_prompt(
             analysis,
             max_tasks=max_tasks,
             categories=categories,
+            selected_targets=sorted(selected_set) if selected_set else None,
         )
         batch = self._llm.generate_structured(
             system_prompt=TASK_GENERATION_SYSTEM_PROMPT,
@@ -127,7 +149,12 @@ class TaskGenerator:
         rejection_reasons: list[str] = []
 
         for proposal in batch.tasks:
-            reason = self._validate_proposal(proposal, known_files, adjacency)
+            reason = self._validate_proposal(
+                proposal,
+                known_files,
+                adjacency,
+                selected_set=selected_set,
+            )
             if reason is not None:
                 rejection_reasons.append(f"{proposal.title!r}: {reason}")
                 logger.info("Rejected proposed task %r: %s", proposal.title, reason)
@@ -162,6 +189,8 @@ class TaskGenerator:
         proposal: ProposedTask,
         known_files: set[str],
         adjacency: dict[str, set[str]],
+        *,
+        selected_set: set[str] | None = None,
     ) -> str | None:
         if not proposal.title.strip():
             return "empty title"
@@ -183,5 +212,11 @@ class TaskGenerator:
 
         if not _is_connected_subset(unique_files, adjacency):
             return f"affected files are not connected in dependency graph: {unique_files}"
+
+        if selected_set and not (set(unique_files) & selected_set):
+            return (
+                f"affected files {unique_files} do not include any dashboard-selected "
+                f"impact target ({sorted(selected_set)})"
+            )
 
         return None
