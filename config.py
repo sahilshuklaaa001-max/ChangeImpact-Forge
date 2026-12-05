@@ -84,3 +84,20 @@ def load_settings(env_path: Path | None = None) -> Settings:
         openai_timeout_seconds=timeout_seconds,
         openai_max_retries=max_retries,
     )
+
+
+def redact_secrets(text: str) -> str:
+    """Mask known API key patterns and configured credentials in logs or reports."""
+    if not text:
+        return text
+    import re
+
+    redacted = text
+    for env_name in ("OPENAI_API_KEY", "GEMINI_API_KEY"):
+        secret = (os.getenv(env_name) or "").strip()
+        if secret and secret != PLACEHOLDER_API_KEY and secret in redacted:
+            redacted = redacted.replace(secret, "[REDACTED]")
+    redacted = re.sub(r"\bsk-[A-Za-z0-9_-]{10,}\b", "[REDACTED_KEY]", redacted)
+    redacted = re.sub(r"\bAQ\.[A-Za-z0-9_-]{10,}\b", "[REDACTED_KEY]", redacted)
+    redacted = re.sub(r"\bAIza[A-Za-z0-9_-]{10,}\b", "[REDACTED_KEY]", redacted)
+    return redacted
