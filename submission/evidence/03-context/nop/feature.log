@@ -1,0 +1,79 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python
+rootdir: /workspace
+configfile: pyproject.toml
+collecting ... collected 4 items
+
+::test_nearest_and_false_values FAILED                                   [ 25%]
+::test_default_and_nonmapping FAILED                                     [ 50%]
+::test_active_context_and_scope FAILED                                   [ 75%]
+::test_no_active_context FAILED                                          [100%]
+
+=================================== FAILURES ===================================
+________________________ test_nearest_and_false_values _________________________
+
+    def test_nearest_and_false_values():
+>       api(); parent, child = contexts()
+        ^^^^^
+
+/tests/test_feature.py:17:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    def api():
+        if not hasattr(click.Context, "find_mapping_value") or not hasattr(globals_module, "get_context_mapping_value"):
+>           pytest.fail("context mapping lookup API is missing")
+E           Failed: context mapping lookup API is missing
+
+/tests/test_feature.py:8: Failed
+_________________________ test_default_and_nonmapping __________________________
+
+    def test_default_and_nonmapping():
+>       api(); parent, child = contexts(); child.obj = object()
+        ^^^^^
+
+/tests/test_feature.py:23:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    def api():
+        if not hasattr(click.Context, "find_mapping_value") or not hasattr(globals_module, "get_context_mapping_value"):
+>           pytest.fail("context mapping lookup API is missing")
+E           Failed: context mapping lookup API is missing
+
+/tests/test_feature.py:8: Failed
+________________________ test_active_context_and_scope _________________________
+
+    def test_active_context_and_scope():
+>       lookup = api(); parent, child = contexts()
+                 ^^^^^
+
+/tests/test_feature.py:29:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    def api():
+        if not hasattr(click.Context, "find_mapping_value") or not hasattr(globals_module, "get_context_mapping_value"):
+>           pytest.fail("context mapping lookup API is missing")
+E           Failed: context mapping lookup API is missing
+
+/tests/test_feature.py:8: Failed
+____________________________ test_no_active_context ____________________________
+
+    def test_no_active_context():
+>       lookup = api()
+                 ^^^^^
+
+/tests/test_feature.py:39:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    def api():
+        if not hasattr(click.Context, "find_mapping_value") or not hasattr(globals_module, "get_context_mapping_value"):
+>           pytest.fail("context mapping lookup API is missing")
+E           Failed: context mapping lookup API is missing
+
+/tests/test_feature.py:8: Failed
+--------------------- generated xml file: /tmp/feature.xml ---------------------
+=========================== short test summary info ============================
+FAILED ::test_nearest_and_false_values - Failed: context mapping lookup API i...
+FAILED ::test_default_and_nonmapping - Failed: context mapping lookup API is ...
+FAILED ::test_active_context_and_scope - Failed: context mapping lookup API i...
+FAILED ::test_no_active_context - Failed: context mapping lookup API is missing
+============================== 4 failed in 0.10s ===============================

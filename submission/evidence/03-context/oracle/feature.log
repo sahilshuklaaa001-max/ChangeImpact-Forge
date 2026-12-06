@@ -1,0 +1,13 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python
+rootdir: /workspace
+configfile: pyproject.toml
+collecting ... collected 4 items
+
+::test_nearest_and_false_values PASSED                                   [ 25%]
+::test_default_and_nonmapping PASSED                                     [ 50%]
+::test_active_context_and_scope PASSED                                   [ 75%]
+::test_no_active_context PASSED                                          [100%]
+
+--------------------- generated xml file: /tmp/feature.xml ---------------------
+============================== 4 passed in 0.09s ===============================

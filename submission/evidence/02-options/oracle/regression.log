@@ -1,0 +1,11 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python
+rootdir: /workspace
+configfile: pyproject.toml
+collecting ... collected 2 items
+
+tests/test_options.py::test_multiple_required PASSED                     [ 50%]
+tests/test_options.py::test_invalid_option PASSED                        [100%]
+
+------------------- generated xml file: /tmp/regression.xml --------------------
+============================== 2 passed in 0.35s ===============================

@@ -1,0 +1,89 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python
+rootdir: /workspace
+configfile: pyproject.toml
+collecting ... collected 4 items
+
+::test_padding_multiline FAILED                                          [ 25%]
+::test_padding_ansi_and_indent FAILED                                    [ 50%]
+::test_padding_empty FAILED                                              [ 75%]
+::test_padding_preserves_paragraph_separator FAILED                      [100%]
+
+=================================== FAILURES ===================================
+____________________________ test_padding_multiline ____________________________
+
+    def test_padding_multiline():
+>       assert wrapped("one two three", width=7, pad_lines=True) == "one two\nthree  "
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+/tests/test_feature.py:11:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+args = ('one two three',), kwargs = {'width': 7, 'pad_lines': True}
+
+    def wrapped(*args, **kwargs):
+        if "pad_lines" not in inspect.signature(wrap_text).parameters:
+>           pytest.fail("wrap_text lacks the requested pad_lines feature")
+E           Failed: wrap_text lacks the requested pad_lines feature
+
+/tests/test_feature.py:7: Failed
+_________________________ test_padding_ansi_and_indent _________________________
+
+    def test_padding_ansi_and_indent():
+>       assert wrapped("\x1b[31mred\x1b[0m", width=6, initial_indent=">", pad_lines=True) == ">\x1b[31mred\x1b[0m  "
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+/tests/test_feature.py:14:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+args = ('\x1b[31mred\x1b[0m',)
+kwargs = {'width': 6, 'initial_indent': '>', 'pad_lines': True}
+
+    def wrapped(*args, **kwargs):
+        if "pad_lines" not in inspect.signature(wrap_text).parameters:
+>           pytest.fail("wrap_text lacks the requested pad_lines feature")
+E           Failed: wrap_text lacks the requested pad_lines feature
+
+/tests/test_feature.py:7: Failed
+______________________________ test_padding_empty ______________________________
+
+    def test_padding_empty():
+>       assert wrapped("", width=8, pad_lines=True) == ""
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+/tests/test_feature.py:17:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+args = ('',), kwargs = {'width': 8, 'pad_lines': True}
+
+    def wrapped(*args, **kwargs):
+        if "pad_lines" not in inspect.signature(wrap_text).parameters:
+>           pytest.fail("wrap_text lacks the requested pad_lines feature")
+E           Failed: wrap_text lacks the requested pad_lines feature
+
+/tests/test_feature.py:7: Failed
+__________________ test_padding_preserves_paragraph_separator __________________
+
+    def test_padding_preserves_paragraph_separator():
+>       assert wrapped("a\n\nb", width=3, preserve_paragraphs=True, pad_lines=True) == "a  \n\nb  "
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+/tests/test_feature.py:20:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+args = ('a\n\nb',)
+kwargs = {'width': 3, 'preserve_paragraphs': True, 'pad_lines': True}
+
+    def wrapped(*args, **kwargs):
+        if "pad_lines" not in inspect.signature(wrap_text).parameters:
+>           pytest.fail("wrap_text lacks the requested pad_lines feature")
+E           Failed: wrap_text lacks the requested pad_lines feature
+
+/tests/test_feature.py:7: Failed
+--------------------- generated xml file: /tmp/feature.xml ---------------------
+=========================== short test summary info ============================
+FAILED ::test_padding_multiline - Failed: wrap_text lacks the requested pad_l...
+FAILED ::test_padding_ansi_and_indent - Failed: wrap_text lacks the requested...
+FAILED ::test_padding_empty - Failed: wrap_text lacks the requested pad_lines...
+FAILED ::test_padding_preserves_paragraph_separator - Failed: wrap_text lacks...
+============================== 4 failed in 0.08s ===============================

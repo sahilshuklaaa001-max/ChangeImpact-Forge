@@ -2,6 +2,68 @@
 
 ChangeImpact Forge is a two-developer Innodata hackathon project intended to analyze Python repositories, map dependencies and change impact, and support the generation and validation of realistic multi-module coding challenges. The repository intelligence engine and dashboard are implemented; generation and validation belong to the teammate.
 
+## Submission and quick start
+
+The [submission manifest](submission/manifest.json) identifies five Harbor task
+archives and their observed nop/oracle outcomes. All five tasks were authored
+with Codex assistance; they are **not** automatically generated submission tasks.
+The specification-driven model workflow produces unvalidated drafts and has
+not produced five validated autonomous tasks. This remains an official-compliance
+gap. Sanitized verifier logs are in `submission/evidence/`; original logs remain
+locally in ignored `outputs/harbor/`.
+The saved logs remove ANSI control sequences, detected local paths and token
+patterns, and normalize trailing whitespace; the originals are not modified.
+
+On Windows PowerShell, from the project root (Python 3.13 and Docker Desktop):
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m streamlit run src/changeimpact_forge/dashboard/app.py
+```
+
+Install Harbor separately to avoid changing project dependencies:
+
+```powershell
+py -3.13 -m venv tmp/harbor-venv
+.\tmp\harbor-venv\Scripts\python.exe -m pip install harbor==0.25.0
+```
+
+The selected Click base is **`cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`**
+(8.5.1). Its existing baseline ran in Docker: 2,434 passed, 24 skipped and
+1 xfailed, with 31,000 deselected. To rebuild archives, first clone and check
+out that exact clean commit at `clones/click`, then run
+`.\.venv\Scripts\python.exe submission/build_submission.py`. The builder uses
+the reviewed fixtures, existing package outputs and original logs when present;
+it can recreate missing packages and reuse the saved sanitized evidence. ZIPs
+use fixed timestamps and include Click's BSD license. See the manifest for SHA-256
+hashes. New validation requires Docker and the reviewed Harbor environment; the
+commands and security boundaries are documented in [Harbor status](docs/harbor-status.md).
+
+| Codex-assisted task | nop | oracle | Regression / feature passes (oracle) |
+| --- | ---: | ---: | ---: |
+| Visible-width padding | 0.0 | 1.0 | 5 / 4 |
+| Reject repeated options | 0.0 | 1.0 | 2 / 6 |
+| Context mapping lookup | 0.0 | 1.0 | 3 / 4 |
+| Choice substring completion | 0.0 | 1.0 | 4 / 4 |
+| Aligned multiline errors | 0.0 | 1.0 | 3 / 5 |
+
+In each nop run the selected regression tests passed and all feature tests
+failed. The logs and reports are observations for reviewed fixtures, not
+independent attestation against adversarial code. Novelty checks were limited
+to the locally fetched upstream source. The 7B and 14B local coding-model
+experiments produced proposals rejected on novelty, incorrect examples or
+missing cross-module justification; no model-generated task was validated.
+Real dashboard generation remains disabled, and the external integration
+contract remains provisional. This repository currently has no project license
+file; Click's own license is included in each task archive.
+
+The full project suite was attempted after excluding fixture-internal tests:
+162 passed, one skipped and three failed because the test command disabled
+dotenv and the earlier collection attempt left a fixture cache. After removing
+that cache and using the intended environment, all three targeted rechecks
+passed. This is not a claim of a clean full-suite rerun.
+
 ## Proposed architecture
 
 The analysis side will ingest a local repository or clone a GitHub repository, discover Python files, and parse source as data with Python's AST. Extracted modules, imports, functions and classes will feed a NetworkX dependency graph. Impact analysis and structural complexity scoring will build on that graph, with a Streamlit dashboard and Pyvis visualization for exploration. Static analysis has limits: dynamic imports, runtime behavior and unresolved external imports may not be captured, so results must identify uncertainty rather than claim complete coverage. Repository code must not be executed during analysis.
