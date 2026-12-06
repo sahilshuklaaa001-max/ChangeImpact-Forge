@@ -107,6 +107,21 @@ def test_generates_validated_multi_module_tasks():
     assert stub_llm.calls[0][0] == TASK_GENERATION_SYSTEM_PROMPT
 
 
+def test_concrete_mode_rejects_vague_tasks_and_preserves_examples():
+    proposal = ProposedTask(title='Feature', description='Add a behavior', category='feature_addition',
+                            affected_files=['cart.py', 'checkout.py'], acceptance_criteria=['Works'])
+    stub = _StubLLMClient(TaskGenerationBatch(tasks=[proposal]))
+    generator = TaskGenerator(stub)
+    with pytest.raises(TaskGenerationError, match='missing concrete'):
+        generator.generate_tasks(_mock_shopping_analysis(), require_concrete=True)
+    proposal.trigger = 'Call checkout with a coupon'
+    proposal.example_input = 'checkout(cart, coupon=10)'
+    proposal.expected_output = '90'
+    proposal.backward_compatibility = 'Without a coupon return the original total'
+    result = generator.generate_tasks(_mock_shopping_analysis(), require_concrete=True)
+    assert 'Expected output: 90' in result[0].description
+
+
 def test_filters_invalid_proposals_and_keeps_valid_ones():
     analysis = _mock_shopping_analysis()
     batch = TaskGenerationBatch(

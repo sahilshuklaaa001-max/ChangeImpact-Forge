@@ -86,6 +86,25 @@ def test_generates_valid_pytest_suite_without_leaking_reference_patch():
     assert "SECRET_REFERENCE_PATCH_MARKER_DO_NOT_LEAK" not in user_prompt
 
 
+def test_retries_collection_time_import_with_specific_feedback():
+    analysis = RepositoryAnalysisInput(repository_name='click', repository_path='unused', files=[
+        AnalyzedFile(path='src/click/example.py', source_code='def existing():\n    return 1\n'),
+        AnalyzedFile(path='src/click/other.py', source_code='def other():\n    return 2\n')])
+    task = GeneratedTask(task_id='1', title='Feature', description='Behavior', category='feature_addition',
+                         affected_files=['src/click/example.py', 'src/click/other.py'], acceptance_criteria=['Works'])
+    class Stub:
+        prompts = []
+        def generate_structured(self, system_prompt, user_prompt, response_model, **kwargs):
+            self.prompts.append(user_prompt)
+            if len(self.prompts) == 1:
+                return ProposedTestSuite(module_code='from click.example import NewFeature\ndef test_feature():\n    assert NewFeature() == 1\n')
+            return ProposedTestSuite(module_code='import click.example\ndef test_feature():\n    assert click.example.existing() == 1\n')
+    stub = Stub()
+    result = TestGenerator(stub).generate_tests(task, analysis, max_attempts=2)
+    assert result.generated_tests
+    assert 'may fail at collection' in stub.prompts[1]
+
+
 def test_rejects_invalid_syntax_in_generated_tests():
     generator = TestGenerator(
         _StubLLMClient(ProposedTestSuite(module_code="def test_broken(:\n    pass\n"))

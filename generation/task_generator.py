@@ -27,6 +27,10 @@ class ProposedTask(BaseModel):
     category: TaskCategory
     affected_files: list[str] = Field(default_factory=list)
     acceptance_criteria: list[str] = Field(default_factory=list)
+    trigger: str = ""
+    example_input: str = ""
+    expected_output: str = ""
+    backward_compatibility: str = ""
 
 
 class TaskGenerationBatch(BaseModel):
@@ -100,6 +104,7 @@ class TaskGenerator:
         max_tasks: int = 3,
         categories: Sequence[TaskCategory] | None = None,
         selected_targets: Sequence[str] | None = None,
+        require_concrete: bool = False,
     ) -> list[GeneratedTask]:
         """Generate up to max_tasks validated dependency-aware challenges."""
         if max_tasks < 1:
@@ -154,6 +159,7 @@ class TaskGenerator:
                 known_files,
                 adjacency,
                 selected_set=selected_set,
+                require_concrete=require_concrete,
             )
             if reason is not None:
                 rejection_reasons.append(f"{proposal.title!r}: {reason}")
@@ -163,11 +169,16 @@ class TaskGenerator:
             unique_files = list(dict.fromkeys(f.strip() for f in proposal.affected_files if f.strip()))
             criteria = [c.strip() for c in proposal.acceptance_criteria if c.strip()]
             task_index = len(accepted) + 1
+            description = proposal.description.strip()
+            if require_concrete:
+                description += (f"\nTrigger: {proposal.trigger.strip()}\nExample input: {proposal.example_input.strip()}"
+                                f"\nExpected output: {proposal.expected_output.strip()}"
+                                f"\nBackward compatibility: {proposal.backward_compatibility.strip()}")
             accepted.append(
                 GeneratedTask(
                     task_id=f"task_{task_index:03d}",
                     title=proposal.title.strip(),
-                    description=proposal.description.strip(),
+                    description=description,
                     category=proposal.category,
                     affected_files=unique_files,
                     acceptance_criteria=criteria,
@@ -191,11 +202,18 @@ class TaskGenerator:
         adjacency: dict[str, set[str]],
         *,
         selected_set: set[str] | None = None,
+        require_concrete: bool = False,
     ) -> str | None:
         if not proposal.title.strip():
             return "empty title"
         if not proposal.description.strip():
             return "empty description"
+        if require_concrete:
+            if proposal.category not in {"feature_addition", "api_evolution"}:
+                return "not an eligible feature or behavioral change"
+            if any(not value.strip() for value in (proposal.trigger, proposal.example_input,
+                                                    proposal.expected_output, proposal.backward_compatibility)):
+                return "missing concrete trigger, example input, expected output, or compatibility behavior"
 
         criteria = [c.strip() for c in proposal.acceptance_criteria if c.strip()]
         if not criteria:

@@ -41,8 +41,9 @@ def test_screen_requires_five_by_default():
 
 def test_generation_uses_injected_generator_and_rejects_ineligible_batch():
     class FakeGenerator:
-        def generate_tasks(self, analysis, *, max_tasks, categories):
+        def generate_tasks(self, analysis, *, max_tasks, categories, require_concrete):
             assert max_tasks == 5
+            assert require_concrete
             assert categories == ["feature_addition", "api_evolution"]
             return [task(str(i), title=f"Feature {i}", description=f"Behavior {i}") for i in range(5)]
 

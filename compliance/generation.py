@@ -9,7 +9,7 @@ from .eligibility import CLICK_BASE, EligibilityError, _normalized
 
 class CandidateGenerator(Protocol):
     def generate_tasks(self, analysis: RepositoryAnalysisInput, *, max_tasks: int,
-                       categories: list[str]) -> list[GeneratedTask]: ...
+                       categories: list[str], require_concrete: bool) -> list[GeneratedTask]: ...
 
 
 def generate_candidates(generator: CandidateGenerator, analysis: RepositoryAnalysisInput) -> list[GeneratedTask]:
@@ -22,7 +22,7 @@ def generate_candidates(generator: CandidateGenerator, analysis: RepositoryAnaly
     if analysis.commit_sha != CLICK_BASE or analysis.repository_name.casefold() != "click":
         raise EligibilityError("Task generation requires the pinned Click base")
     tasks = generator.generate_tasks(analysis, max_tasks=5,
-                                     categories=["feature_addition", "api_evolution"])
+                                     categories=["feature_addition", "api_evolution"], require_concrete=True)
     if len(tasks) != 5:
         raise EligibilityError("The generator did not return five candidates")
     identifiers: set[str] = set()

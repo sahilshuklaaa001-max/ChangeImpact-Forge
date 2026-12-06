@@ -12,7 +12,7 @@ import compliance.harbor_exporter as harbor_exporter
 from compliance.cli import _verify_analysis_snapshot
 from compliance.eligibility import CLICK_BASE, EligibilityError
 from generation.solution_generator import SolutionGenerationError
-from schemas import GeneratedTask, RepositoryAnalysisInput
+from schemas import AnalyzedFile, GeneratedTask, ImpactCandidate, RepositoryAnalysisInput
 
 
 WORDS = ['orchard', 'library', 'network', 'colours', 'calendar']
@@ -27,8 +27,9 @@ def make_task(i):
 
 
 class Candidates:
-    def generate_tasks(self, analysis, *, max_tasks, categories):
+    def generate_tasks(self, analysis, *, max_tasks, categories, require_concrete):
         assert max_tasks == 5
+        assert require_concrete
         return [make_task(i) for i in range(5)]
 
 
@@ -86,6 +87,19 @@ def test_generation_stops_after_bounded_failures():
     with pytest.raises(pipeline.PipelineError, match='after 2 attempts'):
         pipeline.prepare_candidates(analysis, Candidates(), broken, Tests(), max_attempts=2)
     assert broken.calls == 2
+
+
+def test_manageable_selection_uses_ranked_connected_modules():
+    analysis = RepositoryAnalysisInput(repository_name='click', repository_path='unused', commit_sha=CLICK_BASE,
+        files=[AnalyzedFile(path='src/click/a.py', source_code='a = 1\n'),
+               AnalyzedFile(path='src/click/b.py', source_code='b = 1\n'),
+               AnalyzedFile(path='src/click/large.py', source_code='x' * 15000)],
+        dependencies={'src/click/a.py': ['src/click/b.py', 'src/click/large.py']},
+        impact_candidates=[ImpactCandidate(target_file='src/click/a.py', potentially_affected_files=['src/click/b.py'])])
+    result = pipeline.select_manageable_analysis(analysis)
+    assert {f.path for f in result.files} == {'src/click/a.py', 'src/click/b.py'}
+    assert result.dependencies['src/click/a.py'] == ['src/click/b.py']
+    assert len(analysis.files) == 3
 
 
 def test_model_source_must_be_tracked_and_match_snapshot(tmp_path, monkeypatch):

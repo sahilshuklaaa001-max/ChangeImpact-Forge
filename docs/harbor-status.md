@@ -35,11 +35,15 @@ run it only after the project owner has explicitly approved those calls:
 .\.venv\Scripts\python.exe -m compliance.cli generate --batch click-run-1 --allow-model-calls --max-attempts 2
 ```
 
-It verifies the Click checkout and source fingerprints, asks the existing
-dependency-aware generator for five feature or API-change candidates, and
-generates a patch and a separate test module for each. Generation retries are
-bounded; a failed batch is rejected. This retries generation, not automatic
-Harbor-driven repair. The command saves unvalidated task content in the ignored
+It verifies the Click checkout and source fingerprints, selects manageable
+connected modules from the ranked dependency graph, and asks the existing
+generator for five feature or API-change candidates with explicit triggers,
+examples and compatibility statements. It requests focused exact-text edits,
+checks Python syntax, new undefined names and some incorrect local calls, and
+generates a separate test module. Obvious base-repository collection-time import
+problems are rejected. Bounded retries include specific static-review feedback;
+a failed batch is rejected. This is not automatic Harbor-driven repair. The
+command saves unvalidated task content in the ignored
 `generated/batches/click-run-1/` directory; review it before sharing.
 
 Review each draft's requirements, patch and tests, compare it with the current
@@ -60,6 +64,14 @@ Export does not execute Harbor, run tests or mark any candidate accepted.
 Harbor execution of generated code and independent verifier integrity remain
 blocked pending a separate safety review. Five accepted tasks have not yet been
 generated or validated.
+
+The static screens are conservative heuristics: they cannot resolve all
+dynamic names or function calls, prove patch completeness, confirm that a test
+will collect, or establish that a failure reflects the requested behavior.
+Human review and isolated execution remain necessary. The local 7B model's
+pilot proposals repeated existing wrapping behavior or invented nonexistent
+interfaces; those proposals were rejected and no Harbor result is claimed for
+them.
 
 For the reviewed fixture, from the project root with the pinned Click checkout
 at `clones/click`, create a new package with the project virtual environment:

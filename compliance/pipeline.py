@@ -13,6 +13,7 @@ import re
 from typing import Callable
 
 from generation.solution_generator import SolutionGenerationError
+from generation.focused_solution import screen_collection_imports
 from generation.test_generator import TestGenerationError, validate_test_module
 from schemas import GeneratedTask, RepositoryAnalysisInput
 
@@ -23,6 +24,36 @@ from .harbor_exporter import ROOT, export_task
 
 class PipelineError(RuntimeError):
     """A candidate or review did not meet the fail-closed requirements."""
+
+
+def select_manageable_analysis(analysis: RepositoryAnalysisInput, *, max_modules: int = 8,
+                               max_source_chars: int = 14000) -> RepositoryAnalysisInput:
+    """Keep a ranked, connected subset whose complete source fits local context."""
+    if max_modules < 2 or max_source_chars < 1:
+        raise ValueError('Invalid selection limits')
+    files = {f.path: f for f in analysis.files}
+    eligible = {path for path, f in files.items() if path.startswith('src/click/')
+                and not path.endswith('/__init__.py') and 0 < len(f.source_code) <= max_source_chars}
+    chosen: list[str] = []
+    for candidate in analysis.impact_candidates:
+        first = candidate.target_file
+        if first not in eligible:
+            continue
+        for second in analysis.dependencies.get(first, []):
+            if second not in eligible or second == first:
+                continue
+            additions = [p for p in (first, second) if p not in chosen]
+            if len(chosen) + len(additions) <= max_modules:
+                chosen.extend(additions)
+    if len(chosen) < 2:
+        raise PipelineError('No manageable connected modules are available')
+    selected = set(chosen)
+    return analysis.model_copy(update={
+        'files': [files[path] for path in chosen],
+        'dependencies': {p: [q for q in analysis.dependencies.get(p, []) if q in selected] for p in chosen},
+        'impact_candidates': [c.model_copy(update={'potentially_affected_files': [p for p in c.potentially_affected_files if p in selected]})
+                              for c in analysis.impact_candidates if c.target_file in selected],
+    })
 
 
 def _changed_files(task: GeneratedTask) -> list[str]:
@@ -75,6 +106,11 @@ def prepare_candidates(analysis: RepositoryAnalysisInput, candidate_generator, s
                 tested = test_generator.generate_tests(without_patch, analysis, max_attempts=1)
                 draft = solution.model_copy(update={'generated_tests': tested.generated_tests})
                 _feature_names(draft)
+                base_modules = {('click' if f.path == 'src/click/__init__.py' else 'click.' + Path(f.path).stem): f.source_code
+                                for f in analysis.files if f.path.startswith('src/click/')}
+                collection_issues = screen_collection_imports(draft.generated_tests[0], base_modules)
+                if collection_issues:
+                    raise PipelineError('; '.join(collection_issues))
                 drafts.append(draft)
                 break
             except (SolutionGenerationError, TestGenerationError, PipelineError, SyntaxError) as exc:

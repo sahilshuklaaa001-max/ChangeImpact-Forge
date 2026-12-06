@@ -12,7 +12,7 @@ import sys
 from schemas import GeneratedTask
 from .eligibility import CLICK_BASE
 from .harbor_exporter import ROOT
-from .pipeline import draft_digest, export_reviewed_batch, prepare_candidates
+from .pipeline import draft_digest, export_reviewed_batch, prepare_candidates, select_manageable_analysis
 
 
 def _batch_path(name: str) -> Path:
@@ -50,6 +50,28 @@ def _verify_analysis_snapshot(repo: Path, raw_analysis, analysis) -> None:
         raise ValueError('Source was untracked, changed, or could not be read completely after analysis')
 
 
+def _test_examples(repo: Path, raw_analysis, analysis) -> str:
+    """Provide small excerpts only from tracked, fingerprint-matched tests."""
+    from changeimpact_forge.ingestion.repository import read_source
+    tracked = set(subprocess.run(['git', '-C', str(repo), 'ls-files', '-z'],
+                                 check=True, capture_output=True, text=True).stdout.split('\0'))
+    names = {'test_' + Path(item.path).stem + '.py' for item in analysis.files}
+    parts = []
+    for module in sorted(raw_analysis.modules.values(), key=lambda m: m.path):
+        if not module.path.startswith('tests/') or Path(module.path).name not in names or module.path not in tracked:
+            continue
+        try:
+            source = read_source(repo, module.path, max_bytes=1_000_000)
+        except (OSError, UnicodeError, ValueError):
+            continue
+        if hashlib.sha256(source.encode('utf-8')).hexdigest() != module.source_sha256:
+            raise ValueError('Test example changed after analysis')
+        parts.append(module.path + '\n' + source[:1500])
+        if len(parts) == 2:
+            break
+    return '\n'.join(parts)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
@@ -72,14 +94,16 @@ def main() -> None:
         from main import analysis_to_input
         from generation.llm_client import LLMClient
         from generation.task_generator import TaskGenerator
-        from generation.solution_generator import SolutionGenerator
+        from generation.focused_solution import FocusedSolutionGenerator
         from generation.test_generator import TestGenerator
         raw_analysis = analyze_repository(repo)
         analysis = analysis_to_input(raw_analysis)
         _verify_analysis_snapshot(repo, raw_analysis, analysis)
         _checked_repo()
+        analysis = select_manageable_analysis(analysis)
+        examples = _test_examples(repo, raw_analysis, analysis)
         client = LLMClient()
-        tasks = prepare_candidates(analysis, TaskGenerator(client), SolutionGenerator(client), TestGenerator(client),
+        tasks = prepare_candidates(analysis, TaskGenerator(client), FocusedSolutionGenerator(client, examples=examples), TestGenerator(client),
                                    max_attempts=args.max_attempts)
         batch.mkdir(parents=True)
         (batch / 'drafts.json').write_text(json.dumps([task.model_dump(mode='json') for task in tasks], indent=2), encoding='utf-8')
