@@ -65,6 +65,17 @@ def _sample_task() -> GeneratedTask:
     )
 
 
+def test_optional_source_limit_exposes_complete_short_file_to_model():
+    analysis = _sample_analysis()
+    analysis.files[0].source_code += '# filler\n' * 1000 + '# PILOT_CONTEXT_END\n'
+    proposal = ProposedSolution(changes=[FileChange(path='cart.py', updated_content='x = 1\n')])
+    client = _StubLLMClient(proposal)
+    SolutionGenerator(client).generate_solution(_sample_task(), analysis, max_source_chars_per_file=16000)
+    assert 'PILOT_CONTEXT_END' in client.calls[0][1]
+    with pytest.raises(SolutionGenerationError, match='Source context limit'):
+        SolutionGenerator(client).generate_solution(_sample_task(), analysis, max_source_chars_per_file=16001)
+
+
 def test_generates_git_applicable_and_reversible_patch(tmp_path):
     analysis = _sample_analysis()
     task = _sample_task()

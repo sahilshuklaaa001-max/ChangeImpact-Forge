@@ -112,8 +112,12 @@ class SolutionGenerator:
         self,
         task: GeneratedTask,
         analysis: RepositoryAnalysisInput,
+        *,
+        max_source_chars_per_file: int = 8000,
     ) -> GeneratedTask:
         """Generate a reference patch for `task` and return an updated copy."""
+        if not 1 <= max_source_chars_per_file <= 16000:
+            raise SolutionGenerationError("Source context limit must be between 1 and 16000 characters.")
         if not task.affected_files:
             raise SolutionGenerationError("Task has no affected_files specified.")
 
@@ -126,7 +130,7 @@ class SolutionGenerator:
                 f"Task references files missing from analysis source data: {', '.join(sorted(missing))}"
             )
 
-        user_prompt = build_solution_generation_prompt(task, analysis)
+        user_prompt = build_solution_generation_prompt(task, analysis, max_source_chars_per_file=max_source_chars_per_file)
         proposal = self._llm.generate_structured(
             system_prompt=SOLUTION_GENERATION_SYSTEM_PROMPT,
             user_prompt=user_prompt,
