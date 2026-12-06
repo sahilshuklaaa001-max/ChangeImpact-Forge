@@ -1,6 +1,9 @@
 """Streamlit application. All analyzed source is treated as data."""
 from pathlib import Path
 import sys
+import json
+import io
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -56,6 +59,45 @@ if submitted:
 st.markdown('<div class="eyebrow">Repository intelligence / workspace</div>', unsafe_allow_html=True)
 st.title("Understand change before it happens.")
 st.markdown('<p class="muted">Explore dependencies, assess structural impact, and find connected change opportunities.</p>', unsafe_allow_html=True)
+
+with st.expander("Validated Codex-assisted Click samples", expanded="analysis" not in st.session_state):
+    st.caption("Reviewed sample results, not autonomous generation. Harbor outcomes apply to these fixtures and are not independent adversarial attestation.")
+    samples = {
+        "01 · Visible-width padding": ("codex-pad-lines", "codex-pad-lines"),
+        "02 · Reject repeated options": ("codex-reject-repeated-option", "codex-reject-repeated-option-v2"),
+        "03 · Context mapping lookup": ("codex-context-mapping", "codex-context-mapping"),
+        "04 · Choice substring completion": ("codex-choice-substring", "codex-choice-substring-v2"),
+        "05 · Aligned multiline errors": ("codex-aligned-errors", "codex-aligned-errors"),
+    }
+    chosen = st.selectbox("Sample task", list(samples))
+    fixture_name, package_name = samples[chosen]
+    project = Path(__file__).resolve().parents[3]
+    fixture = project / "fixtures" / "harbor" / fixture_name
+    try:
+        evidence_bytes = (fixture / "validation-evidence.json").read_bytes()
+        evidence = json.loads(evidence_bytes)
+        col1, col2 = st.columns(2)
+        col1.metric("Harbor nop reward", evidence["runs"]["nop"]["reward"])
+        col2.metric("Harbor oracle reward", evidence["runs"]["oracle"]["reward"])
+        with st.expander("Observed test outcomes"):
+            st.json({agent: evidence["runs"][agent]["outcomes"] for agent in ("nop", "oracle")})
+        for label, name, language in [("Specification", "instruction.md", "markdown"), ("Reference patch", "reference.patch", "diff"), ("Feature tests", "test_feature.py", "python"), ("Regression selectors", "pass_to_pass.json", "json")]:
+            with st.expander(label):
+                st.code((fixture / name).read_text(encoding="utf-8"), language=language)
+        st.download_button("Download validation evidence", evidence_bytes, file_name=f"{fixture_name}-evidence.json", mime="application/json")
+        package = project / "generated" / "harbor" / package_name
+        if package.is_dir() and not package.is_symlink():
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+                for path in sorted(package.rglob("*")):
+                    if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(package.resolve()):
+                        archive.write(path, path.relative_to(package).as_posix())
+            st.download_button("Download Harbor task package", buffer.getvalue(), file_name=f"{fixture_name}.zip", mime="application/zip")
+        else:
+            st.caption("Package unavailable locally; regenerate it using the documented exporter.")
+    except (OSError, ValueError, KeyError):
+        st.warning("Sample artifacts or evidence are unavailable.")
+    st.info("Live dashboard generation remains disabled pending backend safety review. The specification-driven CLI produces unvalidated drafts; review and Harbor validation are separate. Simulated results are labelled when displayed.")
 
 if "analysis" not in st.session_state:
     st.info("Choose a repository in the sidebar to begin. No repository code is executed.")
