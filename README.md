@@ -58,11 +58,10 @@ Real dashboard generation remains disabled, and the external integration
 contract remains provisional. This repository currently has no project license
 file; Click's own license is included in each task archive.
 
-The full project suite was attempted after excluding fixture-internal tests:
-162 passed, one skipped and three failed because the test command disabled
-dotenv and the earlier collection attempt left a fixture cache. After removing
-that cache and using the intended environment, all three targeted rechecks
-passed. This is not a claim of a clean full-suite rerun.
+The corrected full project suite passed: **165 passed, 1 skipped**. An earlier
+run had three environment-related failures caused by disabled dotenv loading
+and a cache left by an accidental fixture collection; both causes were fixed
+before the full rerun.
 
 ## Proposed architecture
 
