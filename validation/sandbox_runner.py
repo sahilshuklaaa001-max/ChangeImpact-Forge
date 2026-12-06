@@ -204,6 +204,31 @@ def _git_workspace_env(workspace: Path) -> dict[str, str]:
     return env
 
 
+def _patch_newline(workspace: Path, patch_text: str) -> str:
+    """Match patch line endings to existing copied files without changing them."""
+    styles: set[str] = set()
+    for line in patch_text.splitlines():
+        if not line.startswith("--- "):
+            continue
+        raw = line[4:].strip()
+        if raw == "/dev/null":
+            continue
+        relative = raw[2:] if raw.startswith("a/") else raw
+        target = workspace / relative
+        if not target.is_file():
+            continue
+        if target.is_symlink() or not target.resolve().is_relative_to(workspace.resolve()):
+            raise SandboxError("Unsafe patch target")
+        with target.open("rb") as stream:
+            sample = stream.read(65536)
+        index = sample.find(b"\n")
+        if index >= 0:
+            styles.add("\r\n" if index and sample[index - 1] == 13 else "\n")
+    if len(styles) > 1:
+        raise SandboxError("Patch targets have mixed line endings; refusing ambiguous application")
+    return next(iter(styles), "\n")
+
+
 def apply_patch(workspace: Path, patch_text: str) -> None:
     """Validate and apply a unified diff inside `workspace` using git apply."""
     if not patch_text.strip():
@@ -214,10 +239,11 @@ def apply_patch(workspace: Path, patch_text: str) -> None:
         mode="w",
         suffix=".patch",
         encoding="utf-8",
+        newline=_patch_newline(workspace, patch_text),
         delete=False,
         dir=workspace.parent,
     ) as handle:
-        handle.write(patch_text)
+        handle.write(patch_text.replace("\r\n", "\n"))
         patch_file = Path(handle.name)
 
     try:
@@ -246,10 +272,11 @@ def revert_patch(workspace: Path, patch_text: str) -> None:
         mode="w",
         suffix=".patch",
         encoding="utf-8",
+        newline=_patch_newline(workspace, patch_text),
         delete=False,
         dir=workspace.parent,
     ) as handle:
-        handle.write(patch_text)
+        handle.write(patch_text.replace("\r\n", "\n"))
         patch_file = Path(handle.name)
 
     try:
