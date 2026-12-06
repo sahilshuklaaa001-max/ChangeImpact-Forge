@@ -1,0 +1,1 @@
+["/tests/test_feature.py::test_multiline_and_default", "/tests/test_feature.py::test_blank_trailing_and_empty", "/tests/test_feature.py::test_stderr_and_override", "/tests/test_feature.py::test_reusable_formatter", "/tests/test_feature.py::test_color_handling"]

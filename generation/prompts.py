@@ -21,6 +21,9 @@ TASK REQUIREMENTS:
 6. Use only exact file paths present in the repository data.
 7. Choose the most appropriate category from:
    feature_addition, bug_fix, api_evolution, data_consistency, refactoring, error_handling.
+8. Specify a concrete existing API trigger, exact example input and expected output, and backward-compatible behavior.
+9. Do not propose behavior already shown in the repository or its existing tests.
+10. Populate the trigger, example_input, expected_output, and backward_compatibility fields with concrete values.
 """
 
 
@@ -180,6 +183,8 @@ TEST DESIGN RULES:
 3. Evaluate observable behavior (return values, raised exceptions, state changes); do not depend on private implementation details.
 4. Every single `test_*` function MUST contain at least one explicit `assert <expression>` or `with pytest.raises(...):` statement. NEVER write a test function without an explicit assertion, NEVER write trivial tests (such as `assert True`, `pass`, or `assert 1 == 1`), and NEVER mock away the core behavior under test.
 5. Import the actual target repository modules directly.
+6. New symbols absent from the base must not be imported at module scope: the test suite must collect on the original repository.
+7. Test the requested user-visible behavior, with concrete inputs and outputs, rather than only checking that symbols exist.
 """
 
 

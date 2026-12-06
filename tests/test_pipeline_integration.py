@@ -164,35 +164,22 @@ def test_end_to_end_pipeline_with_repair_and_export(tmp_path):
         on_progress=events.append,
     )
 
-    assert result.accepted_count == 1
-    assert result.rejected_count == 0
-    assert len(result.exported_packages) == 1
+    assert result.accepted_count == 0
+    assert result.rejected_count == 1
+    assert result.exported_packages == []
     assert any(e.stage == "analysis" and e.status == "completed" for e in events)
-    assert any(e.stage == "export" and e.status == "completed" for e in events)
+    assert not any(e.stage == "export" and e.status == "completed" for e in events)
     assert events[-1].progress_percent == 100
     assert events[-1].to_sse().startswith("data: ")
 
     task = result.tasks[0]
-    assert task.status == "accepted"
+    assert task.status == "rejected"
     assert task.repair_attempts == 1
-    assert task.validation.baseline == "passed"
-    assert task.validation.reference_solution == "passed"
-    assert task.validation.reverse_validation == "passed"
-
-    pkg = Path(result.exported_packages[0])
-    assert pkg.name == "challenge_001"
-    assert {p.name for p in pkg.iterdir()} == {
-        "problem.md",
-        "metadata.json",
-        "reference.patch",
-        "test_generated.py",
-        "validation.json",
-        "dependency_graph.json",
-        "README.md",
-    }
-    metadata = json.loads((pkg / "metadata.json").read_text(encoding="utf-8"))
-    assert metadata["commit_sha"] == result.commit_sha
-    assert metadata["repair_attempts"] == 1
+    assert task.validation.baseline == "unverified"
+    assert task.validation.reference_solution == "unverified"
+    assert task.validation.reverse_validation == "failed"
+    assert any("reverse validation" in message.lower() for message in result.errors)
+    assert not export_dir.exists()
 
 
 def test_cli_main_prints_json_summary(tmp_path, monkeypatch, capsys):
@@ -202,12 +189,14 @@ def test_cli_main_prints_json_summary(tmp_path, monkeypatch, capsys):
 
     stub_llm = _EndToEndStubLLM(_stub_responses())
     monkeypatch.setattr("main.LLMClient", lambda settings=None: stub_llm)
+    monkeypatch.setattr("main.load_settings", lambda: object())
     monkeypatch.setattr("main.SandboxRunner", lambda config=None: _UnitTestHarnessRunner())
 
     exit_code = main([str(repo_dir), "--output", str(export_dir), "--max-tasks", "1"])
 
     assert exit_code == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["accepted_count"] == 1
-    assert len(payload["exported_packages"]) == 1
+    assert payload["accepted_count"] == 0
+    assert payload["rejected_count"] == 1
+    assert payload["exported_packages"] == []
 

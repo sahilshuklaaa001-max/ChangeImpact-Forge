@@ -1,0 +1,3 @@
+# Find values in context mappings
+
+Add `Context.find_mapping_value(key, default=None)` in `click.core` and `get_context_mapping_value(key, default=None)` in `click.globals`. The method walks from the context to its parents, checking only objects implementing `collections.abc.Mapping`. Return the value from the nearest mapping containing the key, including `None` or false values. Skip non-mapping objects. Return the supplied default (or None) if no mapping contains the key. The global helper starts at the active context and raises the existing `RuntimeError` when no context is active. Neither operation mutates any object. Preserve existing behavior. Codex-assisted task.

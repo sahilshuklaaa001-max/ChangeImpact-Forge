@@ -1,0 +1,95 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python
+rootdir: /workspace
+configfile: pyproject.toml
+collecting ... collected 5 items
+
+::test_multiline_and_default FAILED                                      [ 20%]
+::test_blank_trailing_and_empty FAILED                                   [ 40%]
+::test_stderr_and_override FAILED                                        [ 60%]
+::test_reusable_formatter FAILED                                         [ 80%]
+::test_color_handling FAILED                                             [100%]
+
+=================================== FAILURES ===================================
+__________________________ test_multiline_and_default __________________________
+
+    def test_multiline_and_default():
+>       api(); out = io.StringIO()
+        ^^^^^
+
+/tests/test_feature.py:12:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    def api():
+        if "align_multiline" not in inspect.signature(click.ClickException.show).parameters or not hasattr(formatting, "prefix_message_lines"):
+>           pytest.fail("aligned error reporting API is missing")
+E           Failed: aligned error reporting API is missing
+
+/tests/test_feature.py:9: Failed
+________________________ test_blank_trailing_and_empty _________________________
+
+    def test_blank_trailing_and_empty():
+>       api(); out = io.StringIO()
+        ^^^^^
+
+/tests/test_feature.py:19:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    def api():
+        if "align_multiline" not in inspect.signature(click.ClickException.show).parameters or not hasattr(formatting, "prefix_message_lines"):
+>           pytest.fail("aligned error reporting API is missing")
+E           Failed: aligned error reporting API is missing
+
+/tests/test_feature.py:9: Failed
+___________________________ test_stderr_and_override ___________________________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x7836dce92270>
+
+    def test_stderr_and_override(capsys):
+>       api()
+
+/tests/test_feature.py:26:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    def api():
+        if "align_multiline" not in inspect.signature(click.ClickException.show).parameters or not hasattr(formatting, "prefix_message_lines"):
+>           pytest.fail("aligned error reporting API is missing")
+E           Failed: aligned error reporting API is missing
+
+/tests/test_feature.py:9: Failed
+___________________________ test_reusable_formatter ____________________________
+
+    def test_reusable_formatter():
+>       api()
+
+/tests/test_feature.py:34:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    def api():
+        if "align_multiline" not in inspect.signature(click.ClickException.show).parameters or not hasattr(formatting, "prefix_message_lines"):
+>           pytest.fail("aligned error reporting API is missing")
+E           Failed: aligned error reporting API is missing
+
+/tests/test_feature.py:9: Failed
+_____________________________ test_color_handling ______________________________
+
+    def test_color_handling():
+>       api()
+
+/tests/test_feature.py:41:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    def api():
+        if "align_multiline" not in inspect.signature(click.ClickException.show).parameters or not hasattr(formatting, "prefix_message_lines"):
+>           pytest.fail("aligned error reporting API is missing")
+E           Failed: aligned error reporting API is missing
+
+/tests/test_feature.py:9: Failed
+--------------------- generated xml file: /tmp/feature.xml ---------------------
+=========================== short test summary info ============================
+FAILED ::test_multiline_and_default - Failed: aligned error reporting API is ...
+FAILED ::test_blank_trailing_and_empty - Failed: aligned error reporting API ...
+FAILED ::test_stderr_and_override - Failed: aligned error reporting API is mi...
+FAILED ::test_reusable_formatter - Failed: aligned error reporting API is mis...
+FAILED ::test_color_handling - Failed: aligned error reporting API is missing
+============================== 5 failed in 0.11s ===============================

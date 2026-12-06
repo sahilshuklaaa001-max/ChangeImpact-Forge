@@ -12,19 +12,6 @@ from validation.sandbox_runner import ExecutionMode, PytestRunResult, SandboxErr
 
 GENERATED_TEST_FILENAME = "test_changeimpact_generated.py"
 
-_NON_BEHAVIORAL_CRASH_TYPES = {
-    "SyntaxError",
-    "IndentationError",
-    "TabError",
-    "ModuleNotFoundError",
-    "ImportError",
-    "SystemError",
-    "MemoryError",
-    "OSError",
-    "PermissionError",
-}
-
-
 @dataclass
 class ValidationReport:
     """Detailed validation output including stage logs for repair and reporting."""
@@ -47,7 +34,7 @@ def _format_run_logs(result: PytestRunResult) -> str:
     return "\n".join(parts)
 
 
-def _is_behavioral_reverse_failure(result: PytestRunResult) -> tuple[bool, str]:
+def _is_behavioral_reverse_failure(result: PytestRunResult, reference_passed: set[str] | None = None) -> tuple[bool, str]:
     """Verify reverse validation failed due to expected test assertions, not crashes."""
     if result.timed_out:
         return False, "Reverse validation timed out."
@@ -66,13 +53,16 @@ def _is_behavioral_reverse_failure(result: PytestRunResult) -> tuple[bool, str]:
         return False, "Reverse validation reported zero failed test cases."
 
     for test_id in sorted(result.failed_tests):
-        err_type, _ = result.failure_details.get(test_id, ("AssertionError", ""))
-        if err_type in _NON_BEHAVIORAL_CRASH_TYPES:
+        err_type, _ = result.failure_details.get(test_id, ("Unknown", ""))
+        if err_type != "AssertionError":
             return (
                 False,
                 f"Reverse validation failed due to {err_type} in {test_id}, "
                 "which is not a behavioral feature failure.",
             )
+
+    if not reference_passed or not result.failed_tests <= reference_passed:
+        return False, "Reverse failures must be generated tests that passed with the reference."
 
     return True, ""
 
@@ -270,7 +260,7 @@ class ThreeStageValidator:
         stage_results["reverse_validation"] = reverse_result
         total_time += reverse_result.duration_seconds
 
-        reverse_ok, reverse_reason = _is_behavioral_reverse_failure(reverse_result)
+        reverse_ok, reverse_reason = _is_behavioral_reverse_failure(reverse_result, ref_generated.passed_tests)
         if not reverse_ok:
             return self._build_report(
                 task=task,
@@ -288,6 +278,8 @@ class ThreeStageValidator:
                 stage_results=stage_results,
             )
 
+        # Pytest runs in the same container as untrusted code. Its output and
+        # JUnit file cannot independently attest their own correctness.
         return self._build_report(
             task=task,
             baseline="passed",
@@ -295,9 +287,9 @@ class ThreeStageValidator:
             reverse_validation="passed",
             regressions=regressions_list,
             execution_time=total_time,
-            status="accepted",
-            failed_stage=None,
-            failure_reason="",
+            status="rejected",
+            failed_stage="report_integrity",
+            failure_reason="Test reports are untrusted observations; independent validation is unavailable.",
             failure_logs="",
             execution_mode=mode,
             disclosure=disclosure,
@@ -308,7 +300,7 @@ class ThreeStageValidator:
         if result.timed_out or result.failed_tests or result.error_tests:
             return False
         if result.exit_code == 0:
-            return True
+            return bool(result.passed_tests)
         if result.exit_code == 5 and not self.require_existing_tests:
             return True
         return False
@@ -318,13 +310,19 @@ class ThreeStageValidator:
             return "Baseline test suite timed out."
         if result.exit_code == 5:
             return "Repository has no existing Pytest tests (unhealthy/empty baseline)."
+        if result.exit_code == 0 and not result.passed_tests:
+            return "Baseline has no passing tests (all skipped or report missing)."
         return f"Existing repository tests failed at baseline (exit_code={result.exit_code})."
 
     @staticmethod
     def _choose_generated_test_path(repo: Path) -> str:
-        if (repo / "tests").is_dir():
-            return f"tests/{GENERATED_TEST_FILENAME}"
-        return GENERATED_TEST_FILENAME
+        parent = Path("tests") if (repo / "tests").is_dir() else Path()
+        candidate = parent / GENERATED_TEST_FILENAME
+        index = 1
+        while (repo / candidate).exists() or (repo / candidate).is_symlink():
+            candidate = parent / f"test_changeimpact_generated_{index}.py"
+            index += 1
+        return candidate.as_posix()
 
     @staticmethod
     def _build_report(
@@ -344,9 +342,9 @@ class ThreeStageValidator:
         stage_results: dict[str, PytestRunResult],
     ) -> ValidationReport:
         summary = ValidationSummary(
-            baseline=baseline,
-            reference_solution=reference_solution,
-            reverse_validation=reverse_validation,
+            baseline="unverified" if baseline == "passed" else baseline,
+            reference_solution="unverified" if reference_solution == "passed" else reference_solution,
+            reverse_validation="unverified" if reverse_validation == "passed" else reverse_validation,
             regressions=regressions,
             execution_time_seconds=round(execution_time, 3),
         )
@@ -357,6 +355,6 @@ class ThreeStageValidator:
             failure_reason=redact_secrets(failure_reason),
             failure_logs=redact_secrets(failure_logs),
             execution_mode=execution_mode,
-            disclosure=disclosure,
+            disclosure="Test reports are untrusted observations; no stage is independently verified.",
             stage_results=stage_results,
         )

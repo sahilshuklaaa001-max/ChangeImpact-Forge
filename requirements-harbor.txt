@@ -1,0 +1,2 @@
+# Isolated Harbor tool environment; keep separate from application dependencies.
+harbor==0.25.0

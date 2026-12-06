@@ -17,4 +17,13 @@ ChangeImpact Forge is an Innodata national-level hackathon project built by two 
 - Keep credentials and API keys outside Git. Do not modify files outside this project directory or push to GitHub without the user's approval.
 - Write automated tests for important components.
 - The integration JSON contract in README.md is a proposal only. Do not finalize or implement it until both developers agree.
-- Milestone 2 authorizes the repository intelligence engine and its tests. Do not implement the dashboard or teammate-owned components without approval.
+- Milestone 4 authorizes the repository intelligence engine and dashboard. Do not implement teammate-owned components without approval.
+
+## Git collaboration
+
+- Verify the active Git branch before making changes. Milestone 5B integration and dashboard work is authorized on `integration/full-pipeline`; repository intelligence feature development belongs on `feature/repository-intelligence` unless the user directs otherwise.
+- The teammate works on `feature/ai-engine`; do not modify that branch.
+- Do not push directly to `main`. Do not commit or push without the user's approval.
+- Preserve existing functionality and tests.
+- Never commit credentials, API keys, virtual environments, or temporary files.
+- Keep the external integration contract provisional until both developers agree.

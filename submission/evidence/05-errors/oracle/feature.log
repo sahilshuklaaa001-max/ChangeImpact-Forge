@@ -1,0 +1,14 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python
+rootdir: /workspace
+configfile: pyproject.toml
+collecting ... collected 5 items
+
+::test_multiline_and_default PASSED                                      [ 20%]
+::test_blank_trailing_and_empty PASSED                                   [ 40%]
+::test_stderr_and_override PASSED                                        [ 60%]
+::test_reusable_formatter PASSED                                         [ 80%]
+::test_color_handling PASSED                                             [100%]
+
+--------------------- generated xml file: /tmp/feature.xml ---------------------
+============================== 5 passed in 0.09s ===============================

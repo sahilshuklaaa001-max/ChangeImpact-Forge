@@ -8,12 +8,13 @@ import shutil
 import subprocess
 import tempfile
 import time
+import uuid
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Literal
 
-ExecutionMode = Literal["docker"]
+ExecutionMode = Literal["docker", "test_fixture"]
 
 _IGNORED_COPY_DIRS = {
     ".venv",
@@ -24,7 +25,24 @@ _IGNORED_COPY_DIRS = {
     ".mypy_cache",
     ".ruff_cache",
     "tmp",
+    ".git",
+    ".aws",
+    ".ssh",
+    ".azure",
+    ".config",
+    ".streamlit",
 }
+
+_SENSITIVE_NAMES = {"credentials", "credentials.json", "credentials.yaml", "credentials.yml", "secrets", "secrets.json", "secrets.toml", ".netrc", ".npmrc", ".pypirc", "config.json", "config.yaml", "config.yml", "config.toml", "settings.json"}
+_SENSITIVE_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".jks", ".keystore"}
+_PROJECT_TMP = Path(__file__).resolve().parents[1] / "tmp" / "sandbox"
+_REPORT_DISCLOSURE = "Container-produced test reports are untrusted observations, not independent validation."
+_CREDENTIAL_PATTERN = re.compile(
+    rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|"
+    rb"\bAKIA[0-9A-Z]{16}\b|\bsk-[A-Za-z0-9_-]{20,}\b|"
+    rb"\bAIza[A-Za-z0-9_-]{20,}\b|\bgh[pousr]_[A-Za-z0-9_]{20,}\b|"
+    rb"(?i:(?:password|secret|api[_-]?key|access[_-]?token)\s*[:=]\s*['\"][^'\"\r\n]{8,}['\"])"
+)
 
 
 class SandboxError(RuntimeError):
@@ -35,7 +53,7 @@ class SandboxError(RuntimeError):
 class SandboxConfig:
     """Configuration controlling strict Docker container isolation."""
 
-    docker_image: str = "python:3.13-slim"
+    docker_image: str = "changeimpact-forge-sandbox:py313"
     timeout_seconds: float = 60.0
     memory_limit: str = "512m"
     cpus_limit: str = "1.0"
@@ -112,15 +130,27 @@ def _copy_repo_to_workspace(source_repo: Path, destination: Path) -> None:
         raise SandboxError(f"Repository path is not a directory: {source_repo}")
 
     def _ignore(directory: str, names: list[str]) -> set[str]:
-        ignored = {name for name in names if name in _IGNORED_COPY_DIRS}
+        ignored = {name for name in names if name.lower() in _IGNORED_COPY_DIRS or name.lower() in _SENSITIVE_NAMES or name.lower() == ".env" or name.lower().startswith(".env.") or Path(name).suffix.lower() in _SENSITIVE_SUFFIXES}
         dir_path = Path(directory)
         for name in names:
             candidate = dir_path / name
-            if candidate.is_symlink():
+            if candidate.is_symlink() or (hasattr(candidate, "is_junction") and candidate.is_junction()):
                 ignored.add(name)
         return ignored
 
-    shutil.copytree(src, destination, ignore=_ignore, dirs_exist_ok=True)
+    def _checked_copy(source: str, target: str) -> str:
+        # Fail closed for recognized credential patterns before copying a file.
+        # Pattern matching cannot establish that arbitrary source is secret-free.
+        with open(source, "rb") as stream:
+            tail = b""
+            while chunk := stream.read(65536):
+                window = tail + chunk
+                if _CREDENTIAL_PATTERN.search(window):
+                    raise SandboxError("Credential-like content detected; sandbox copy refused")
+                tail = window[-512:]
+        return shutil.copy2(source, target)
+
+    shutil.copytree(src, destination, ignore=_ignore, copy_function=_checked_copy, dirs_exist_ok=True)
 
 
 def _resolve_git_executable() -> str:
@@ -133,6 +163,72 @@ def _resolve_git_executable() -> str:
     return "git"
 
 
+def _safe_extra_file(workspace: Path, rel_path: str) -> Path:
+    posix = PurePosixPath(rel_path.replace("\\", "/"))
+    windows = PureWindowsPath(rel_path)
+    if not rel_path or posix.is_absolute() or windows.drive or windows.root or ".." in posix.parts:
+        raise SandboxError("Unsafe extra file path")
+    target = workspace
+    for part in posix.parts:
+        target = target / part
+        if target.is_symlink() or (hasattr(target, "is_junction") and target.is_junction()):
+            raise SandboxError("Symlinks are not allowed in extra file paths")
+    if not target.resolve().is_relative_to(workspace.resolve()) or target.exists():
+        raise SandboxError("Extra file path escapes workspace or already exists")
+    return target
+
+
+def _prepare_workspace_permissions(workspace: Path) -> None:
+    """Allow the non-root container user to read the disposable copy."""
+    root = workspace.resolve(strict=True)
+    for directory, dirs, files in os.walk(workspace, followlinks=False):
+        current = Path(directory)
+        if current.is_symlink() or not current.resolve().is_relative_to(root):
+            raise SandboxError("Unsafe workspace directory")
+        for name in dirs:
+            path = current / name
+            if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
+                raise SandboxError("Unsafe workspace directory")
+        current.chmod(0o755)
+        for name in files:
+            path = current / name
+            if path.is_symlink() or not path.resolve().is_relative_to(root):
+                raise SandboxError("Unsafe workspace file")
+            path.chmod(0o755 if path.stat().st_mode & 0o111 else 0o644)
+
+
+def _git_workspace_env(workspace: Path) -> dict[str, str]:
+    env = {key: os.environ[key] for key in ("PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "TEMP", "TMP") if key in os.environ}
+    env.update({"GIT_CEILING_DIRECTORIES": str(workspace.parent), "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0"})
+    return env
+
+
+def _patch_newline(workspace: Path, patch_text: str) -> str:
+    """Match patch line endings to existing copied files without changing them."""
+    styles: set[str] = set()
+    for line in patch_text.splitlines():
+        if not line.startswith("--- "):
+            continue
+        raw = line[4:].strip()
+        if raw == "/dev/null":
+            continue
+        relative = raw[2:] if raw.startswith("a/") else raw
+        target = workspace / relative
+        if not target.is_file():
+            continue
+        if target.is_symlink() or not target.resolve().is_relative_to(workspace.resolve()):
+            raise SandboxError("Unsafe patch target")
+        with target.open("rb") as stream:
+            sample = stream.read(65536)
+        index = sample.find(b"\n")
+        if index >= 0:
+            styles.add("\r\n" if index and sample[index - 1] == 13 else "\n")
+    if len(styles) > 1:
+        raise SandboxError("Patch targets have mixed line endings; refusing ambiguous application")
+    return next(iter(styles), "\n")
+
+
 def apply_patch(workspace: Path, patch_text: str) -> None:
     """Validate and apply a unified diff inside `workspace` using git apply."""
     if not patch_text.strip():
@@ -143,15 +239,18 @@ def apply_patch(workspace: Path, patch_text: str) -> None:
         mode="w",
         suffix=".patch",
         encoding="utf-8",
+        newline=_patch_newline(workspace, patch_text),
         delete=False,
+        dir=workspace.parent,
     ) as handle:
-        handle.write(patch_text)
+        handle.write(patch_text.replace("\r\n", "\n"))
         patch_file = Path(handle.name)
 
     try:
         proc = subprocess.run(
             [_resolve_git_executable(), "apply", "--whitespace=nowarn", str(patch_file)],
             cwd=workspace,
+            env=_git_workspace_env(workspace),
             capture_output=True,
             text=True,
             timeout=15,
@@ -173,15 +272,18 @@ def revert_patch(workspace: Path, patch_text: str) -> None:
         mode="w",
         suffix=".patch",
         encoding="utf-8",
+        newline=_patch_newline(workspace, patch_text),
         delete=False,
+        dir=workspace.parent,
     ) as handle:
-        handle.write(patch_text)
+        handle.write(patch_text.replace("\r\n", "\n"))
         patch_file = Path(handle.name)
 
     try:
         proc = subprocess.run(
             [_resolve_git_executable(), "apply", "-R", "--whitespace=nowarn", str(patch_file)],
             cwd=workspace,
+            env=_git_workspace_env(workspace),
             capture_output=True,
             text=True,
             timeout=15,
@@ -210,10 +312,16 @@ def parse_junit_xml(report_path: Path) -> tuple[
     skipped: set[str] = set()
     details: dict[str, tuple[str, str]] = {}
 
+    if report_path.is_symlink():
+        raise SandboxError("Untrusted test report must not be a symlink")
     if not report_path.is_file():
         return passed, failed, errored, skipped, details
-
-    tree = ET.parse(report_path)
+    if report_path.stat().st_size > 2_000_000:
+        raise SandboxError("Untrusted test report exceeds size limit")
+    try:
+        tree = ET.parse(report_path)
+    except (ET.ParseError, OSError) as exc:
+        raise SandboxError("Untrusted test report is unreadable or malformed") from exc
     root = tree.getroot()
     for testcase in root.iter("testcase"):
         classname = testcase.attrib.get("classname", "")
@@ -246,7 +354,7 @@ def _extract_exception_type(element: ET.Element) -> str:
         return explicit.split(".")[-1]
     body = (element.text or "") + "\n" + element.attrib.get("message", "")
     match = re.search(r"([A-Za-z_][A-Za-z0-9_]*(?:Error|Exception|Warning))", body)
-    return match.group(1) if match else "AssertionError"
+    return match.group(1) if match else "Unknown"
 
 
 class SandboxRunner:
@@ -261,6 +369,7 @@ class SandboxRunner:
         report_dir: Path,
         *,
         test_targets: list[str] | None = None,
+        container_name: str | None = None,
     ) -> list[str]:
         """Construct a hardened Docker run command with network/FS/resource limits."""
         pythonpath = "/workspace/src:/workspace" if (workspace / "src").is_dir() else "/workspace"
@@ -269,6 +378,8 @@ class SandboxRunner:
             "docker",
             "run",
             "--rm",
+            "--pull=never",
+            *( ["--name", container_name] if container_name else [] ),
             "--network=none",
             "--user=65534:65534",
             "--cap-drop=ALL",
@@ -316,11 +427,19 @@ class SandboxRunner:
                 "but Docker is unavailable. Direct host execution is disabled."
             )
 
-        with tempfile.TemporaryDirectory(prefix="cif_sandbox_") as temp_root:
+        if any(path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()) for path in (_PROJECT_TMP.parent, _PROJECT_TMP)):
+            raise SandboxError("Sandbox temporary directory cannot be a symlink")
+        _PROJECT_TMP.mkdir(parents=True, exist_ok=True)
+        if not _PROJECT_TMP.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
+            raise SandboxError("Sandbox temporary directory must remain inside the project")
+        with tempfile.TemporaryDirectory(prefix="cif_sandbox_", dir=_PROJECT_TMP) as temp_root:
             temp_root_path = Path(temp_root)
             workspace = temp_root_path / "repo"
             report_dir = temp_root_path / "reports"
             report_dir.mkdir(parents=True, exist_ok=True)
+            # Bind-mounted report directory must be writable by the container UID.
+            # It contains no host secrets and its contents remain untrusted.
+            report_dir.chmod(0o777)
             report_file = report_dir / "junit.xml"
 
             _copy_repo_to_workspace(repo_path, workspace)
@@ -330,18 +449,16 @@ class SandboxRunner:
 
             if extra_files:
                 for rel_path, content in extra_files.items():
-                    cleaned = rel_path.replace("\\", "/").lstrip("/")
-                    posix = PurePosixPath(cleaned)
-                    if ".." in posix.parts:
-                        raise SandboxError(f"Unsafe extra file path: {rel_path!r}")
-                    target = workspace / posix.as_posix()
+                    target = _safe_extra_file(workspace, rel_path)
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_text(content, encoding="utf-8")
 
+            _prepare_workspace_permissions(workspace)
             cmd = self.build_docker_command(
                 workspace,
                 report_dir,
                 test_targets=test_targets,
+                container_name=f"cif-{uuid.uuid4().hex}",
             )
             return self._execute_docker(cmd=cmd, cwd=workspace, report_file=report_file)
 
@@ -371,6 +488,13 @@ class SandboxRunner:
             exit_code = -1
             stdout = exc.stdout.decode() if isinstance(exc.stdout, bytes) else (exc.stdout or "")
             stderr = exc.stderr.decode() if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+            try:
+                name = cmd[cmd.index("--name") + 1]
+                cleanup = subprocess.run(["docker", "rm", "-f", name], capture_output=True, text=True, timeout=15, check=False)
+                if cleanup.returncode and "no such container" not in cleanup.stderr.lower():
+                    raise SandboxError("Timed-out container cleanup could not be confirmed")
+            except (ValueError, IndexError, OSError, subprocess.TimeoutExpired) as cleanup_error:
+                raise SandboxError("Timed-out container cleanup could not be confirmed") from cleanup_error
 
         duration = round(time.monotonic() - start, 3)
         passed, failed, errored, skipped, details = parse_junit_xml(report_file)
@@ -382,7 +506,7 @@ class SandboxRunner:
             timed_out=timed_out,
             duration_seconds=duration,
             execution_mode="docker",
-            disclosure=None,
+            disclosure=_REPORT_DISCLOSURE,
             passed_tests=passed,
             failed_tests=failed,
             error_tests=errored,

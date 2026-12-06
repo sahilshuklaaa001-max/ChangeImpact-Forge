@@ -7,6 +7,7 @@ from pathlib import PurePosixPath
 
 from pydantic import BaseModel, Field
 
+from generation.focused_solution import screen_collection_imports
 from generation.llm_client import LLMClient
 from generation.prompts import (
     TEST_GENERATION_SYSTEM_PROMPT,
@@ -170,6 +171,11 @@ class TestGenerator:
             )
             try:
                 validate_test_module(proposal.module_code, target_files)
+                base_modules = {('click' if f.path == 'src/click/__init__.py' else 'click.' + PurePosixPath(f.path).stem): f.source_code
+                                for f in analysis.files if f.path.startswith('src/click/')}
+                collection_issues = screen_collection_imports(proposal.module_code, base_modules)
+                if collection_issues:
+                    raise TestGenerationError('; '.join(collection_issues))
                 normalized_code = proposal.module_code.replace("\r\n", "\n").strip() + "\n"
                 return task.model_copy(update={"generated_tests": [normalized_code]})
             except TestGenerationError as exc:

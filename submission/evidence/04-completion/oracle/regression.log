@@ -1,0 +1,13 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python
+rootdir: /workspace
+configfile: pyproject.toml
+collecting ... collected 4 items
+
+tests/test_shell_completion.py::test_type_choice PASSED                  [ 25%]
+tests/test_shell_completion.py::test_choice_special_characters PASSED    [ 50%]
+tests/test_shell_completion.py::test_choice_case_sensitive[False-expect0] PASSED [ 75%]
+tests/test_shell_completion.py::test_choice_case_sensitive[True-expect1] PASSED [100%]
+
+------------------- generated xml file: /tmp/regression.xml --------------------
+============================== 4 passed in 0.13s ===============================

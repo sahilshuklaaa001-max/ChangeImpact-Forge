@@ -1,0 +1,12 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python
+rootdir: /workspace
+configfile: pyproject.toml
+collecting ... collected 3 items
+
+tests/test_formatting.py::test_formatting_usage_error PASSED             [ 33%]
+tests/test_formatting.py::test_formatting_usage_error_nested PASSED      [ 66%]
+tests/test_formatting.py::test_formatting_usage_error_no_help PASSED     [100%]
+
+------------------- generated xml file: /tmp/regression.xml --------------------
+============================== 3 passed in 0.08s ===============================

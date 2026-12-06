@@ -1,0 +1,6 @@
+[
+  "/tests/test_feature.py::test_echo_prefix",
+  "/tests/test_feature.py::test_echo_prefix_bytes",
+  "/tests/test_feature.py::test_secho_prefix",
+  "/tests/test_feature.py::test_secho_prefix_bytes"
+]

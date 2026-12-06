@@ -23,22 +23,17 @@ def detect_regressions(
     """Compare baseline passing tests against post-patch existing test results."""
     regressed: list[str] = []
 
-    broken_after_patch = post_patch_existing.failed_tests | post_patch_existing.error_tests
-    for test_id in sorted(baseline.passed_tests & broken_after_patch):
-        regressed.append(test_id)
-
-    accounted_for = (
-        post_patch_existing.passed_tests
-        | post_patch_existing.failed_tests
-        | post_patch_existing.error_tests
-        | post_patch_existing.skipped_tests
-    )
-    for test_id in sorted(baseline.passed_tests - accounted_for):
-        regressed.append(f"{test_id} (missing_after_patch)")
+    for test_id in sorted(baseline.passed_tests - post_patch_existing.passed_tests):
+        if test_id in post_patch_existing.skipped_tests:
+            regressed.append(f"{test_id} (skipped_after_patch)")
+        elif test_id in post_patch_existing.failed_tests | post_patch_existing.error_tests:
+            regressed.append(test_id)
+        else:
+            regressed.append(f"{test_id} (missing_after_patch)")
 
     if post_patch_existing.timed_out:
         regressed.append("existing_test_suite_timeout")
-    elif post_patch_existing.exit_code not in (0, 5) and not regressed:
+    elif post_patch_existing.exit_code != 0 and not regressed:
         regressed.append("existing_test_suite_execution_error")
 
     if not regressed:

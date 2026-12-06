@@ -1,0 +1,91 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python
+rootdir: /workspace
+configfile: pyproject.toml
+collecting ... collected 4 items
+
+::test_prefix_and_substring FAILED                                       [ 25%]
+::test_case_sensitivity_and_order FAILED                                 [ 50%]
+::test_invalid_mode_and_conversion FAILED                                [ 75%]
+::test_matching_helper FAILED                                            [100%]
+
+=================================== FAILURES ===================================
+__________________________ test_prefix_and_substring ___________________________
+
+    def test_prefix_and_substring():
+>       assert values(choice(["Alpha", "xAlpha", "Beta"]), "A") == ["Alpha"]
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+/tests/test_feature.py:20:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+args = (['Alpha', 'xAlpha', 'Beta'],), kwargs = {}
+
+    def choice(*args, **kwargs):
+        import inspect
+        if "completion_match" not in inspect.signature(click.Choice).parameters:
+>           pytest.fail("Choice lacks completion_match")
+E           Failed: Choice lacks completion_match
+
+/tests/test_feature.py:8: Failed
+_______________________ test_case_sensitivity_and_order ________________________
+
+    def test_case_sensitivity_and_order():
+>       kind = choice(["Alpha", "xalpha", "Beta"], case_sensitive=False, completion_match="substring")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+/tests/test_feature.py:27:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+args = (['Alpha', 'xalpha', 'Beta'],)
+kwargs = {'case_sensitive': False, 'completion_match': 'substring'}
+
+    def choice(*args, **kwargs):
+        import inspect
+        if "completion_match" not in inspect.signature(click.Choice).parameters:
+>           pytest.fail("Choice lacks completion_match")
+E           Failed: Choice lacks completion_match
+
+/tests/test_feature.py:8: Failed
+_______________________ test_invalid_mode_and_conversion _______________________
+
+    def test_invalid_mode_and_conversion():
+        with pytest.raises(ValueError):
+>           choice(["alpha"], completion_match="suffix")
+
+/tests/test_feature.py:35:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+args = (['alpha'],), kwargs = {'completion_match': 'suffix'}
+
+    def choice(*args, **kwargs):
+        import inspect
+        if "completion_match" not in inspect.signature(click.Choice).parameters:
+>           pytest.fail("Choice lacks completion_match")
+E           Failed: Choice lacks completion_match
+
+/tests/test_feature.py:8: Failed
+_____________________________ test_matching_helper _____________________________
+
+    def test_matching_helper():
+>       choice(["a"], completion_match="substring")
+
+/tests/test_feature.py:42:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+args = (['a'],), kwargs = {'completion_match': 'substring'}
+
+    def choice(*args, **kwargs):
+        import inspect
+        if "completion_match" not in inspect.signature(click.Choice).parameters:
+>           pytest.fail("Choice lacks completion_match")
+E           Failed: Choice lacks completion_match
+
+/tests/test_feature.py:8: Failed
+--------------------- generated xml file: /tmp/feature.xml ---------------------
+=========================== short test summary info ============================
+FAILED ::test_prefix_and_substring - Failed: Choice lacks completion_match
+FAILED ::test_case_sensitivity_and_order - Failed: Choice lacks completion_match
+FAILED ::test_invalid_mode_and_conversion - Failed: Choice lacks completion_m...
+FAILED ::test_matching_helper - Failed: Choice lacks completion_match
+============================== 4 failed in 0.11s ===============================

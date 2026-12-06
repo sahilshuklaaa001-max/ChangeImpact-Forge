@@ -1,0 +1,61 @@
+{
+  "generation_method": "codex-assisted",
+  "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+  "scope": "reviewed_fixture_only_not_adversarial_attestation",
+  "input_hash_encoding": "UTF-8 bytes with CRLF normalized to LF",
+  "inputs_sha256": {
+    "fail_to_pass.json": "3e34a5f1a8895439484fbc754578eb23fad47bf0fa452a287fb1a31ad73333ea",
+    "instruction.md": "0ab1e1d5e84a31e6460f24c37c91794eb3f94fb02f6ddd77fcf5a126ec00d303",
+    "pass_to_pass.json": "d7f9c28e6d032796165f539b0b39e2947c5fbe96c9ddaf9a0f4352b00d8e6d7e",
+    "reference.patch": "1e5946d4d118ba4b7837d38a419190518d18d30a9c9865b49f01c850c5ac1366",
+    "test_feature.py": "d2dbc1e8522da3c12e23697c65c70335a75dd1bbb4ca79d42e392bd41ca9f560"
+  },
+  "runs": {
+    "nop": {
+      "reward": 0.0,
+      "job": "outputs/harbor/codex-option-nop-v2",
+      "result_sha256": "501e087b7d64d1cb442c5afb386d08e58adee732fd3e1bb448ee4bcc74384bfe",
+      "outcomes_sha256": "f74420d4a1ae3e00be87456be22cb146cf512a750c46fd472c43ae4ed3969c65",
+      "outcomes": {
+        "regression": {
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0,
+          "errors": 0
+        },
+        "regression_exit": 0,
+        "feature": {
+          "passed": 0,
+          "failed": 6,
+          "skipped": 0,
+          "errors": 0
+        },
+        "feature_exit": 1,
+        "scope": "reviewed_fixture_only_not_adversarial_attestation"
+      }
+    },
+    "oracle": {
+      "reward": 1.0,
+      "job": "outputs/harbor/codex-option-oracle-v2",
+      "result_sha256": "2d6378bc2908017d882fc4237a06ea2431ee8f8fc2f4efce957ddf0b283668d3",
+      "outcomes_sha256": "742e5f683f359dadc9621151bdf40df222a359d237830227ee7079a058096925",
+      "outcomes": {
+        "regression": {
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0,
+          "errors": 0
+        },
+        "regression_exit": 0,
+        "feature": {
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0,
+          "errors": 0
+        },
+        "feature_exit": 0,
+        "scope": "reviewed_fixture_only_not_adversarial_attestation"
+      }
+    }
+  }
+}

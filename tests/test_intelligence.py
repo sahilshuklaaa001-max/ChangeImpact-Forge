@@ -99,6 +99,7 @@ def test_clone_uses_validated_destination_and_disables_prompts(tmp_path, monkeyp
         destination.mkdir()
     monkeypatch.setattr(repository.Repo, "clone_from", fake_clone)
     repo = clone_github("https://github.com/example/shop.git")
+    assert repo.name == "shop"
     assert repo.root == tmp_path / "data" / "clones" / "example--shop"
     assert calls[0][0] == "https://github.com/example/shop.git"
     assert calls[0][2]["env"]["GIT_TERMINAL_PROMPT"] == "0"
@@ -116,8 +117,8 @@ def test_symlink_is_not_discovered_or_read(tmp_path):
     (tmp_path / "real.py").write_text("pass")
     try:
         (tmp_path / "link.py").symlink_to(tmp_path / "real.py")
-    except OSError:
-        pytest.skip("Creating symlinks is unavailable")
+    except OSError as exc:
+        pytest.skip(f"Creating symlinks is unavailable: {exc}")
     assert Path("link.py") not in discover_python(tmp_path)
     with pytest.raises(ValueError):
         read_source(tmp_path, "link.py")

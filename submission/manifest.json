@@ -1,0 +1,260 @@
+{
+  "scope": "reviewed-fixture-not-adversarial-attestation",
+  "tasks": [
+    {
+      "task": "01-padding",
+      "generation_method": "codex-assisted",
+      "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+      "package": "packages/01-padding.zip",
+      "sha256": "d10701e081765a4ba8b6dbd0ae85eae98b00e80998a75773488e50f180c243c8",
+      "runs": {
+        "nop": {
+          "reward": 0.0,
+          "outcomes": {
+            "regression": {
+              "passed": 5,
+              "failed": 0,
+              "skipped": 0,
+              "errors": 0
+            },
+            "regression_exit": 0,
+            "feature": {
+              "passed": 0,
+              "failed": 4,
+              "skipped": 0,
+              "errors": 0
+            },
+            "feature_exit": 1,
+            "scope": "reviewed_fixture_only_not_adversarial_attestation"
+          },
+          "evidence": "evidence/01-padding/nop"
+        },
+        "oracle": {
+          "reward": 1.0,
+          "outcomes": {
+            "regression": {
+              "passed": 5,
+              "failed": 0,
+              "skipped": 0,
+              "errors": 0
+            },
+            "regression_exit": 0,
+            "feature": {
+              "passed": 4,
+              "failed": 0,
+              "skipped": 0,
+              "errors": 0
+            },
+            "feature_exit": 0,
+            "scope": "reviewed_fixture_only_not_adversarial_attestation"
+          },
+          "evidence": "evidence/01-padding/oracle"
+        }
+      }
+    },
+    {
+      "task": "02-options",
+      "generation_method": "codex-assisted",
+      "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+      "package": "packages/02-options.zip",
+      "sha256": "37652797fdb46cbb3e13f674fa480e3ae7b68c3dccf7c7f09550c02d2ac14de7",
+      "runs": {
+        "nop": {
+          "reward": 0.0,
+          "outcomes": {
+            "regression": {
+              "passed": 2,
+              "failed": 0,
+              "skipped": 0,
+              "errors": 0
+            },
+            "regression_exit": 0,
+            "feature": {
+              "passed": 0,
+              "failed": 6,
+              "skipped": 0,
+              "errors": 0
+            },
+            "feature_exit": 1,
+            "scope": "reviewed_fixture_only_not_adversarial_attestation"
+          },
+          "evidence": "evidence/02-options/nop"
+        },
+        "oracle": {
+          "reward": 1.0,
+          "outcomes": {
+            "regression": {
+              "passed": 2,
+              "failed": 0,
+              "skipped": 0,
+              "errors": 0
+            },
+            "regression_exit": 0,
+            "feature": {
+              "passed": 6,
+              "failed": 0,
+              "skipped": 0,
+              "errors": 0
+            },
+            "feature_exit": 0,
+            "scope": "reviewed_fixture_only_not_adversarial_attestation"
+          },
+          "evidence": "evidence/02-options/oracle"
+        }
+      }
+    },
+    {
+      "task": "03-context",
+      "generation_method": "codex-assisted",
+      "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+      "package": "packages/03-context.zip",
+      "sha256": "51221ab304cd8fdd28873abdf631ccc4a79c23a6ec860558041efca0e387b92f",
+      "runs": {
+        "nop": {
+          "reward": 0.0,
+          "outcomes": {
+            "regression": {
+              "passed": 3,
+              "failed": 0,
+              "skipped": 0,
+              "errors": 0
+            },
+            "regression_exit": 0,
+            "feature": {
+              "passed": 0,
+              "failed": 4,
+              "skipped": 0,
+              "errors": 0
+            },
+            "feature_exit": 1,
+            "scope": "reviewed_fixture_only_not_adversarial_attestation"
+          },
+          "evidence": "evidence/03-context/nop"
+        },
+        "oracle": {
+          "reward": 1.0,
+          "outcomes": {
+            "regression": {
+              "passed": 3,
+              "failed": 0,
+              "skipped": 0,
+              "errors": 0
+            },
+            "regression_exit": 0,
+            "feature": {
+              "passed": 4,
+              "failed": 0,
+              "skipped": 0,
+              "errors": 0
+            },
+            "feature_exit": 0,
+            "scope": "reviewed_fixture_only_not_adversarial_attestation"
+          },
+          "evidence": "evidence/03-context/oracle"
+        }
+      }
+    },
+    {
+      "task": "04-completion",
+      "generation_method": "codex-assisted",
+      "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+      "package": "packages/04-completion.zip",
+      "sha256": "2049c70223b59a1a582cdeb00509e9e71d1bdadbd40a8b6db3368c90dfa898fe",
+      "runs": {
+        "nop": {
+          "reward": 0.0,
+          "outcomes": {
+            "regression": {
+              "passed": 4,
+              "failed": 0,
+              "skipped": 0,
+              "errors": 0
+            },
+            "regression_exit": 0,
+            "feature": {
+              "passed": 0,
+              "failed": 4,
+              "skipped": 0,
+              "errors": 0
+            },
+            "feature_exit": 1,
+            "scope": "reviewed_fixture_only_not_adversarial_attestation"
+          },
+          "evidence": "evidence/04-completion/nop"
+        },
+        "oracle": {
+          "reward": 1.0,
+          "outcomes": {
+            "regression": {
+              "passed": 4,
+              "failed": 0,
+              "skipped": 0,
+              "errors": 0
+            },
+            "regression_exit": 0,
+            "feature": {
+              "passed": 4,
+              "failed": 0,
+              "skipped": 0,
+              "errors": 0
+            },
+            "feature_exit": 0,
+            "scope": "reviewed_fixture_only_not_adversarial_attestation"
+          },
+          "evidence": "evidence/04-completion/oracle"
+        }
+      }
+    },
+    {
+      "task": "05-errors",
+      "generation_method": "codex-assisted",
+      "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+      "package": "packages/05-errors.zip",
+      "sha256": "9e1e83ee329e7ffa3322d0967e975426cdca699e5d10f651965bc37991680aeb",
+      "runs": {
+        "nop": {
+          "reward": 0.0,
+          "outcomes": {
+            "regression": {
+              "passed": 3,
+              "failed": 0,
+              "skipped": 0,
+              "errors": 0
+            },
+            "regression_exit": 0,
+            "feature": {
+              "passed": 0,
+              "failed": 5,
+              "skipped": 0,
+              "errors": 0
+            },
+            "feature_exit": 1,
+            "scope": "reviewed_fixture_only_not_adversarial_attestation"
+          },
+          "evidence": "evidence/05-errors/nop"
+        },
+        "oracle": {
+          "reward": 1.0,
+          "outcomes": {
+            "regression": {
+              "passed": 3,
+              "failed": 0,
+              "skipped": 0,
+              "errors": 0
+            },
+            "regression_exit": 0,
+            "feature": {
+              "passed": 5,
+              "failed": 0,
+              "skipped": 0,
+              "errors": 0
+            },
+            "feature_exit": 0,
+            "scope": "reviewed_fixture_only_not_adversarial_attestation"
+          },
+          "evidence": "evidence/05-errors/oracle"
+        }
+      }
+    }
+  ]
+}

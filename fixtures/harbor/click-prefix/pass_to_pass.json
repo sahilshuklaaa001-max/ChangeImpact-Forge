@@ -1,0 +1,9 @@
+[
+  "tests/test_utils/test_echo.py::test_echo",
+  "tests/test_utils/test_echo.py::test_echo_custom_file",
+  "tests/test_utils/test_echo.py::test_echo_with_capsys",
+  "tests/test_utils/test_echo.py::test_echo_color_flag",
+  "tests/test_utils/test_echo.py::test_echo_writing_to_standard_error",
+  "tests/test_termui.py::test_secho",
+  "tests/test_termui.py::test_secho_non_text"
+]
