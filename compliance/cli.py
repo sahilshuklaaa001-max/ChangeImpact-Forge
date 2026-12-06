@@ -93,7 +93,7 @@ def main() -> None:
         from changeimpact_forge import analyze_repository
         from main import analysis_to_input
         from generation.llm_client import LLMClient
-        from generation.task_generator import TaskGenerator
+        from generation.opportunities import GroundedCandidateGenerator, extract_opportunities
         from generation.focused_solution import FocusedSolutionGenerator
         from generation.test_generator import TestGenerator
         raw_analysis = analyze_repository(repo)
@@ -102,8 +102,11 @@ def main() -> None:
         _checked_repo()
         analysis = select_manageable_analysis(analysis)
         examples = _test_examples(repo, raw_analysis, analysis)
+        opportunities = extract_opportunities(analysis, repo)
+        if not opportunities:
+            raise ValueError('No grounded extension opportunities were found')
         client = LLMClient()
-        tasks = prepare_candidates(analysis, TaskGenerator(client), FocusedSolutionGenerator(client, examples=examples), TestGenerator(client),
+        tasks = prepare_candidates(analysis, GroundedCandidateGenerator(client, opportunities), FocusedSolutionGenerator(client, examples=examples), TestGenerator(client),
                                    max_attempts=args.max_attempts)
         batch.mkdir(parents=True)
         (batch / 'drafts.json').write_text(json.dumps([task.model_dump(mode='json') for task in tasks], indent=2), encoding='utf-8')

@@ -36,9 +36,14 @@ run it only after the project owner has explicitly approved those calls:
 ```
 
 It verifies the Click checkout and source fingerprints, selects manageable
-connected modules from the ranked dependency graph, and asks the existing
-generator for five feature or API-change candidates with explicit triggers,
-examples and compatibility statements. It requests focused exact-text edits,
+connected modules from the ranked dependency graph, and statically extracts
+public function signatures, documentation, dependency call evidence and
+matching test excerpts. Reusable rules identify possible API extension points;
+they do not establish that a proposed feature is novel. The existing client
+generates a short batch of parameter-extension proposals and rejects unsupported
+IDs, existing parameters, duplicate ideas and non-concrete examples before
+requesting any patches. A batch with fewer than five screened candidates fails
+closed. It then requests focused exact-text edits,
 checks Python syntax, new undefined names and some incorrect local calls, and
 generates a separate test module. Obvious base-repository collection-time import
 problems are rejected. Bounded retries include specific static-review feedback;
@@ -72,6 +77,21 @@ Human review and isolated execution remain necessary. The local 7B model's
 pilot proposals repeated existing wrapping behavior or invented nonexistent
 interfaces; those proposals were rejected and no Harbor result is claimed for
 them.
+
+The repository-grounded 7B pilot found one bounded function/dependency lead and
+generated three short proposals. Human review rejected them: a one-line limit
+had a two-line expected output, a placeholder example exceeded its stated width,
+and ANSI stripping was already available through Click's `unstyle` API. The
+screen is not an automated proof of novelty or correctness; no proposed patch
+was generated and no new Harbor trial was run. The local evidence is retained
+in the ignored `outputs/ollama-grounded/` directory.
+
+The extractor currently finds one bounded Click opportunity under its strict
+public-function/internal-call rule. That is insufficient evidence of five
+distinct tasks. The 14B Q4 model is listed by Ollama as a 9.0 GB download; it
+cannot fit entirely in this machine's 8 GiB GPU memory and would need CPU/RAM
+offload plus additional context memory. Its quality and speed on this machine
+have not been tested. No 14B model has been downloaded.
 
 For the reviewed fixture, from the project root with the pinned Click checkout
 at `clones/click`, create a new package with the project virtual environment:
