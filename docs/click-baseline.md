@@ -24,3 +24,12 @@ reported 24 pager failures. Both unedited logs are retained locally at
 `outputs/click-baseline/baseline.log` and
 `outputs/click-baseline/baseline-with-less.log`. These ignored files must be
 retained with submission evidence if required. This is not a Harbor validation.
+
+Harbor 0.25.0 was installed in the ignored `tmp/harbor-venv` environment, and
+`pip check` reported no broken requirements. The pinned top-level requirement
+is in `requirements-harbor.txt`; transitive dependencies are not locked.
+
+The static repository intelligence engine analyzed the checkout without
+importing its code: 91 Python files, 91 modules, 167 internal dependency
+edges, 17 ranked candidates and no analysis warnings. These are structural
+results, not runtime-impact or task-validity claims.
