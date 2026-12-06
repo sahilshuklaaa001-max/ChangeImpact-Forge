@@ -1,0 +1,41 @@
+--- a/src/click/utils.py
++++ b/src/click/utils.py
+@@ -243,6 +243,8 @@
+     nl: bool = True,
+     err: bool = False,
+     color: bool | None = None,
++    *,
++    prefix: str = "",
+ ) -> None:
+     """Print a message and newline to stdout or a file. This should be
+     used instead of :func:`print` because it provides better support
+@@ -302,6 +304,9 @@
+             out = ""
+         case _:
+             out = str(message)
++
++    if prefix:
++        out = prefix + out if isinstance(out, str) else prefix.encode("utf-8") + out
+ 
+     if nl:
+         if isinstance(out, str):
+--- a/src/click/termui.py
++++ b/src/click/termui.py
+@@ -783,6 +783,8 @@
+     nl: bool = True,
+     err: bool = False,
+     color: bool | None = None,
++    *,
++    prefix: str = "",
+     **styles: t.Any,
+ ) -> None:
+     """This function combines :func:`echo` and :func:`style` into one
+@@ -808,7 +810,7 @@
+     if message is not None and not isinstance(message, (bytes, bytearray)):
+         message = style(message, **styles)
+ 
+-    return echo(message, file=file, nl=nl, err=err, color=color)
++    return echo(message, file=file, nl=nl, err=err, color=color, prefix=prefix)
+ 
+ 
+ @t.overload

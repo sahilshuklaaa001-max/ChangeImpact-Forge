@@ -15,5 +15,61 @@ present upstream still require documented review. These checks do not generate
 solutions, execute tests, establish Harbor compatibility, validate task
 outcomes or prove that a review record is truthful.
 
-There is no Harbor task exporter or nop/oracle evidence yet. The live dashboard
-backend and the existing independent report-integrity gate remain disabled.
+`compliance.harbor_exporter.export_task` creates a Harbor package from a clean
+checkout of the pinned commit and explicitly reviewed local task files. The
+exporter is not connected to the live dashboard or the automated generation
+pipeline. It must not be used to run unreviewed generated code. Generated
+packages go under the ignored `generated/` directory.
+
+For the reviewed fixture, from the project root with the pinned Click checkout
+at `clones/click`, create a new package with the project virtual environment:
+
+```powershell
+.\.venv\Scripts\python.exe -c "from pathlib import Path; from compliance.harbor_exporter import export_task; export_task(Path('clones/click'), Path('generated/harbor/click-prefix'), Path('fixtures/harbor/click-prefix'), ['src/click/utils.py', 'src/click/termui.py'])"
+```
+
+The destination must not already exist. With the separate Harbor 0.25.0
+environment installed and Docker available, the reviewed fixture can be run
+with the following commands. Configure temporary directories inside the
+project and remove credential variables from the process environment first.
+
+```powershell
+.\tmp\harbor-venv\Scripts\harbor.exe run -p generated/harbor/click-prefix -a nop -e docker --ek auto_mounting=true -o outputs/harbor --job-name click-prefix-nop
+.\tmp\harbor-venv\Scripts\harbor.exe run -p generated/harbor/click-prefix -a oracle -e docker --ek auto_mounting=true -o outputs/harbor --job-name click-prefix-oracle
+```
+
+The reviewed engineering fixture in `fixtures/harbor/click-prefix` adds a
+prefix to `echo` and `secho`. It is a packaging exercise, not an automatically
+generated submission task. It has four feature tests and seven regression
+selectors (eight cases). The original full default Click suite was separately
+run for the baseline; each fixture trial runs only the selected regressions.
+The fetched upstream signatures were checked for this prefix at source revision
+`08b803cf32ceb2ae6a772c62d5da42757a897d44`; this is a limited novelty review,
+not proof against every upstream feature or pending change.
+
+The fixture uses separate Harbor agent and verifier containers, a read-only
+root, explicitly writable workspace and temporary mounts, non-root agent and
+test processes, restricted capabilities, resource limits, and Harbor's
+no-network policy. Only the two declared source files are transferred to the
+fresh verifier workspace. On Docker Desktop for Windows, Harbor's Docker copy
+could not read the tmpfs logs. The documented `--ek auto_mounting=true` option
+binds project-local output folders instead. Treat those mounts and any contents
+returned by code under test as untrusted. The verifier drops test subprocesses
+to UID 65534 and records outcomes separately; Python tests and their JUnit
+reports still run in the same process as the code under test. Thus results are
+appropriate for the reviewed fixture, not independent evidence against
+adversarial generated code. The live backend and existing independent
+report-integrity gate remain disabled.
+
+Real Harbor logs are retained under the ignored `outputs/harbor/` directory,
+including unsuccessful infrastructure and patch-application trials. Results
+must be checked for exceptions, agent exit codes and individual outcomes;
+Harbor can report a numeric reward even when the oracle script failed.
+
+For the same `generated/harbor/click-prefix-6` package, the completed nop trial
+`outputs/harbor/click-prefix-nop-6` had reward 0.0 with eight regression
+passes and four feature failures; oracle trial
+`outputs/harbor/click-prefix-oracle-6` had reward 1.0 with eight regression
+and four feature passes. Neither trial reported a Harbor exception. The nop
+feature failures explicitly reported that the required prefix was absent.
+These results apply only to this reviewed fixture and its selected regressions.
