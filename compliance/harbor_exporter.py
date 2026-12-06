@@ -18,9 +18,11 @@ ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / 'compliance' / 'harbor_templates'
 
 
-def export_task(repo: Path, output: Path, fixture: Path, changed_files: list[str]) -> Path:
+def export_task(repo: Path, output: Path, fixture: Path, changed_files: list[str], *, scope: str = 'reviewed-engineering-fixture') -> Path:
     """Package reviewed local content against a clean, pinned Click snapshot."""
     repo, fixture, output = Path(repo), Path(fixture), Path(output)
+    if scope not in {'reviewed-engineering-fixture', 'reviewed-generated-candidate'}:
+        raise ValueError('Invalid package scope')
     for path in (repo, fixture, output.parent):
         if not path.resolve().is_relative_to(ROOT) or any(p.is_symlink() for p in (path, *path.parents) if p != ROOT.parent):
             raise ValueError('Paths must remain in the project and not use symlinks')
@@ -89,7 +91,7 @@ def export_task(repo: Path, output: Path, fixture: Path, changed_files: list[str
     (env / 'docker-compose.yaml').write_text('services:\n  main:\n    user: "0:0"\n    command: ["sh", "-c", "mkdir -p /logs/agent /logs/artifacts /logs/verifier && chmod 777 /logs/agent /logs/artifacts && chmod 700 /logs/verifier && exec sleep infinity"]\n    read_only: true\n    security_opt:\n      - no-new-privileges:true\n    cap_drop:\n      - ALL\n    cap_add:\n      - SETUID\n      - SETGID\n      - CHOWN\n      - DAC_OVERRIDE\n      - FOWNER\n    pids_limit: 256\n    tmpfs:\n      - /tmp\n      - /tests:exec\n      - /solution:exec\n      - /logs\n    volumes:\n      - /workspace\n', encoding='utf-8', newline='\n')
     artifacts = json.dumps(['/workspace/' + name for name in changed_files])
     config = ('schema_version = "1.4"\nartifacts = ' + artifacts + '\n\n'
-              '[metadata]\nscope = "reviewed-engineering-fixture"\n'
+              '[metadata]\nscope = "' + scope + '"\n'
               'base_commit = "' + CLICK_BASE + '"\n\n'
               '[agent]\nuser = "65534"\ntimeout_sec = 120\n\n'
               '[verifier]\nenvironment_mode = "separate"\nuser = "root"\ntimeout_sec = 240\n\n'

@@ -17,9 +17,49 @@ outcomes or prove that a review record is truthful.
 
 `compliance.harbor_exporter.export_task` creates a Harbor package from a clean
 checkout of the pinned commit and explicitly reviewed local task files. The
-exporter is not connected to the live dashboard or the automated generation
-pipeline. It must not be used to run unreviewed generated code. Generated
-packages go under the ignored `generated/` directory.
+exporter is not connected to the live dashboard. A separate CLI can prepare
+generated drafts and export them after documented review. It does not run
+Harbor or establish benchmark acceptance. Generated packages go under the
+ignored `generated/` directory.
+
+### Generated candidate workflow
+
+The project virtual environment needs the dependencies in `requirements.txt`.
+The existing client accepts `OPENAI_API_KEY` or `GEMINI_API_KEY`, and optional
+`OPENAI_MODEL` and `OPENAI_BASE_URL` settings in the environment or ignored
+`.env`. A compatible endpoint must support the client's structured responses.
+The following generation command makes model requests and may incur charges;
+run it only after the project owner has explicitly approved those calls:
+
+```powershell
+.\.venv\Scripts\python.exe -m compliance.cli generate --batch click-run-1 --allow-model-calls --max-attempts 2
+```
+
+It verifies the Click checkout and source fingerprints, asks the existing
+dependency-aware generator for five feature or API-change candidates, and
+generates a patch and a separate test module for each. Generation retries are
+bounded; a failed batch is rejected. This retries generation, not automatic
+Harbor-driven repair. The command saves unvalidated task content in the ignored
+`generated/batches/click-run-1/` directory; review it before sharing.
+
+Review each draft's requirements, patch and tests, compare it with the current
+upstream code and the other drafts, and fill in `reviews.json` with the exact
+upstream revision and a substantive rationale. Keep the generated draft hash
+unchanged. Record reviewed existing-test selectors in `regression_nodes.json`.
+Then assemble packages without running their contents:
+
+```powershell
+.\.venv\Scripts\python.exe -m compliance.cli export --batch click-run-1
+```
+
+The exporter rejects missing reviews, changed draft hashes, invalid categories,
+exact or highly overlapping text, unsafe paths, and missing regression
+selectors. Lexical checks cannot prove semantic diversity or upstream novelty;
+those claims depend on human review and are not automatically verified.
+Export does not execute Harbor, run tests or mark any candidate accepted.
+Harbor execution of generated code and independent verifier integrity remain
+blocked pending a separate safety review. Five accepted tasks have not yet been
+generated or validated.
 
 For the reviewed fixture, from the project root with the pinned Click checkout
 at `clones/click`, create a new package with the project virtual environment:
