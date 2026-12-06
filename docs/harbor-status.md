@@ -94,6 +94,34 @@ is context, not proof that it exercises the selected API. The 14B quantized
 model is a local experiment; its model output and timing belong in ignored
 experiment evidence, and no Harbor success is implied by discovery.
 
+The five task fixtures under `fixtures/harbor/codex-*` were authored with Codex
+assistance, not produced autonomously by the generation pipeline. Their
+instructions, reference patches, feature tests and regression selectors are
+the reproducible inputs; generated Harbor packages and raw trial logs remain
+in ignored `generated/harbor/` and `outputs/harbor/` directories.
+
+To generate unvalidated drafts from one to five user-supplied, repository-
+grounded specifications, place a JSON list of `GeneratedTask` objects inside
+the project, with `task_id`, `title`, `description`, `category` (feature_addition
+or api_evolution), two connected `affected_files`, and at least two
+`acceptance_criteria`. Leave patch, tests, validation and status at their
+defaults. With an explicitly configured model, run:
+
+```powershell
+.\.venv\Scripts\python.exe -m compliance.cli generate --batch my-specs --specifications path/to/specifications.json --allow-model-calls
+```
+
+This can incur model charges and must only be used with authorization. It
+checks the pinned checkout, source fingerprints and analyzed dependency edges,
+then uses the existing focused solution and independent test generators. A
+successful run saves the input, its digest, provenance, unvalidated drafts,
+and review templates in the batch directory. Novelty, semantic correctness,
+security review and real Harbor execution remain separate requirements. The
+existing reviewed batch exporter requires exactly five drafts and reviewed
+regression selectors. The focused generator currently requires each complete
+target source file to fit within 24,000 characters; specs targeting larger
+modules fail closed.
+
 The local Qwen2.5-Coder 14B Q3 experiment produced 13 short proposals across
 four calls (about 9 minutes 32 seconds of measured calls). All failed manual
 review: examples contradicted width or line limits, described existing

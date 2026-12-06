@@ -1,0 +1,1 @@
+["tests/test_shell_completion.py::test_type_choice", "tests/test_shell_completion.py::test_choice_special_characters", "tests/test_shell_completion.py::test_choice_case_sensitive"]

@@ -1,0 +1,30 @@
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -2999,6 +2999,7 @@
+         show_choices: bool = True,
+         show_envvar: bool = False,
+         deprecated: bool | str = False,
++        reject_repeated: bool = False,
+         **attrs: t.Any,
+     ) -> None:
+         super().__init__(
+@@ -3009,6 +3010,8 @@
+             help=help,
+             **attrs,
+         )
++
++        self.reject_repeated = reject_repeated
+ 
+         # Phase 1: prompt-related attributes. ``_infer_flag_kind`` reads ``self.prompt``
+         # and ``self.prompt_required`` so this must run first.
+--- a/src/click/parser.py
++++ b/src/click/parser.py
+@@ -167,6 +167,8 @@
+         return self.action in ("store", "append")
+ 
+     def process(self, value: t.Any, state: _ParsingState) -> None:
++        if self.obj.reject_repeated and self.obj in state.order:
++            raise BadOptionUsage(self.obj.name or "", "Option may not be repeated")
+         if self.action == "store":
+             state.opts[self.dest] = value  # type: ignore
+         elif self.action == "store_const":

@@ -12,7 +12,7 @@ import sys
 from schemas import GeneratedTask
 from .eligibility import CLICK_BASE
 from .harbor_exporter import ROOT
-from .pipeline import draft_digest, export_reviewed_batch, prepare_candidates, select_manageable_analysis
+from .pipeline import draft_digest, export_reviewed_batch, prepare_candidates, prepare_specifications, select_manageable_analysis
 
 
 def _batch_path(name: str) -> Path:
@@ -79,6 +79,7 @@ def main() -> None:
     generate.add_argument('--batch', required=True)
     generate.add_argument('--allow-model-calls', action='store_true', help='Explicitly allow model requests')
     generate.add_argument('--max-attempts', type=int, default=2, choices=range(1, 4))
+    generate.add_argument('--specifications', help='Project-local JSON list of grounded, ungenerated task specifications')
     export = sub.add_parser('export', help='Export a fully reviewed batch without executing it')
     export.add_argument('--batch', required=True)
     args = parser.parse_args()
@@ -100,15 +101,36 @@ def main() -> None:
         analysis = analysis_to_input(raw_analysis)
         _verify_analysis_snapshot(repo, raw_analysis, analysis)
         _checked_repo()
-        analysis = select_manageable_analysis(analysis)
+        specifications = None
+        if args.specifications:
+            spec_path = Path(args.specifications).absolute()
+            if (not spec_path.resolve().is_relative_to(ROOT.resolve()) or not spec_path.is_file()
+                    or any(p.is_symlink() or (hasattr(p, 'is_junction') and p.is_junction()) for p in (spec_path, *spec_path.parents) if p != ROOT.parent)
+                    or spec_path.stat().st_size > 200_000):
+                raise ValueError('Specifications must be a bounded project-local regular file')
+            with spec_path.open('rb') as stream:
+                spec_bytes = stream.read(200_001)
+            if len(spec_bytes) > 200_000:
+                raise ValueError('Specifications exceed the size limit')
+            data = json.loads(spec_bytes)
+            if not isinstance(data, list):
+                raise ValueError('Specifications must be a JSON list')
+            specifications = [GeneratedTask.model_validate(item) for item in data]
+        else:
+            analysis = select_manageable_analysis(analysis)
         examples = _test_examples(repo, raw_analysis, analysis)
-        opportunities = extract_opportunities(analysis, repo)
-        if not opportunities:
+        opportunities = extract_opportunities(analysis, repo) if specifications is None else []
+        if specifications is None and not opportunities:
             raise ValueError('No grounded extension opportunities were found')
         client = LLMClient()
-        tasks = prepare_candidates(analysis, GroundedCandidateGenerator(client, opportunities), FocusedSolutionGenerator(client, examples=examples), TestGenerator(client),
-                                   max_attempts=args.max_attempts)
+        if specifications is None:
+            tasks = prepare_candidates(analysis, GroundedCandidateGenerator(client, opportunities), FocusedSolutionGenerator(client, examples=examples), TestGenerator(client), max_attempts=args.max_attempts)
+        else:
+            tasks = prepare_specifications(analysis, specifications, FocusedSolutionGenerator(client, examples=examples), TestGenerator(client), max_attempts=args.max_attempts)
         batch.mkdir(parents=True)
+        if specifications is not None:
+            (batch / 'specifications.json').write_bytes(spec_bytes)
+            (batch / 'provenance.json').write_text(json.dumps({'method': 'model-generated-from-provided-specifications', 'base_commit': CLICK_BASE, 'specifications_sha256': hashlib.sha256(spec_bytes).hexdigest()}, indent=2), encoding='utf-8')
         (batch / 'drafts.json').write_text(json.dumps([task.model_dump(mode='json') for task in tasks], indent=2), encoding='utf-8')
         reviews = {task.task_id: {'draft_sha256': draft_digest(task), 'base_commit': CLICK_BASE,
                                   'reviewed_upstream_revision': '', 'rationale': '',
@@ -116,7 +138,7 @@ def main() -> None:
                                   'patch_and_tests_reviewed': False} for task in tasks}
         (batch / 'reviews.json').write_text(json.dumps(reviews, indent=2), encoding='utf-8')
         (batch / 'regression_nodes.json').write_text('[]\n', encoding='utf-8')
-        print(f'Created {len(tasks)} unvalidated drafts. Review patches, tests, diversity and upstream novelty before export.')
+        print(f'Created {len(tasks)} unvalidated drafts. Review patches, tests, diversity and upstream novelty before export; batch export requires five.')
     else:
         inputs = [batch / name for name in ('drafts.json', 'reviews.json', 'regression_nodes.json')]
         if any(path.is_symlink() or not path.is_file() for path in inputs):

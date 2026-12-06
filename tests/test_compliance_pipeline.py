@@ -89,6 +89,32 @@ def test_generation_stops_after_bounded_failures():
     assert broken.calls == 2
 
 
+def test_grounded_specification_generates_unvalidated_draft():
+    analysis = RepositoryAnalysisInput(repository_name='click', repository_path='unused', commit_sha=CLICK_BASE,
+        files=[AnalyzedFile(path='src/click/core.py', source_code='x = 1\n'),
+               AnalyzedFile(path='src/click/utils.py', source_code='y = 2\n')],
+        dependencies={'src/click/core.py': ['src/click/utils.py']})
+    spec = make_task(0).model_copy(update={'acceptance_criteria': ['feature works', 'default stays unchanged']})
+    draft = pipeline.prepare_specifications(analysis, [spec], Solutions(), Tests())[0]
+    assert draft.reference_patch and draft.generated_tests
+    assert draft.validation.baseline == 'not_run'
+    assert not spec.reference_patch and not spec.generated_tests
+
+
+def test_grounded_specification_rejects_disconnected_or_pregenerated():
+    analysis = RepositoryAnalysisInput(repository_name='click', repository_path='unused', commit_sha=CLICK_BASE,
+        files=[AnalyzedFile(path='src/click/core.py', source_code='x = 1\n'),
+               AnalyzedFile(path='src/click/utils.py', source_code='y = 2\n')], dependencies={})
+    spec = make_task(0).model_copy(update={'acceptance_criteria': ['feature works', 'default unchanged']})
+    with pytest.raises(pipeline.PipelineError, match='connected'):
+        pipeline.prepare_specifications(analysis, [spec], Solutions(), Tests())
+    analysis.dependencies = {'src/click/core.py': ['src/click/utils.py']}
+    with pytest.raises(pipeline.PipelineError, match='ungenerated'):
+        pipeline.prepare_specifications(analysis, [spec.model_copy(update={'reference_patch': 'already generated'})], Solutions(), Tests())
+    with pytest.raises(pipeline.PipelineError, match='ungenerated'):
+        pipeline.prepare_specifications(analysis, [spec.model_copy(update={'status': 'validated'})], Solutions(), Tests())
+
+
 def test_manageable_selection_uses_ranked_connected_modules():
     analysis = RepositoryAnalysisInput(repository_name='click', repository_path='unused', commit_sha=CLICK_BASE,
         files=[AnalyzedFile(path='src/click/a.py', source_code='a = 1\n'),

@@ -15,7 +15,7 @@ from typing import Callable
 from generation.solution_generator import SolutionGenerationError
 from generation.focused_solution import screen_collection_imports
 from generation.test_generator import TestGenerationError, validate_test_module
-from schemas import GeneratedTask, RepositoryAnalysisInput
+from schemas import GeneratedTask, RepositoryAnalysisInput, ValidationSummary
 
 from .eligibility import CLICK_BASE, EligibilityError, UpstreamReview, check_batch
 from .generation import generate_candidates
@@ -92,6 +92,35 @@ def prepare_candidates(analysis: RepositoryAnalysisInput, candidate_generator, s
         raise ValueError('max_attempts must be between 1 and 3')
     proposals = generate_candidates(candidate_generator, analysis)
     _distinct(proposals)
+    return _generate_drafts(analysis, proposals, solution_generator, test_generator, max_attempts=max_attempts)
+
+
+def prepare_specifications(analysis: RepositoryAnalysisInput, proposals: list[GeneratedTask], solution_generator,
+                           test_generator, *, max_attempts: int = 2) -> list[GeneratedTask]:
+    """Turn grounded feature specifications into unvalidated drafts using injected generators."""
+    if analysis.commit_sha != CLICK_BASE or analysis.repository_name.casefold() != 'click':
+        raise PipelineError('Specifications require the pinned Click base')
+    if not proposals or len(proposals) > 5 or not 1 <= max_attempts <= 3:
+        raise PipelineError('Provide one to five specifications and one to three attempts')
+    identifiers = set()
+    available = {f.path for f in analysis.files}
+    for proposal in proposals:
+        paths = proposal.affected_files
+        if (proposal.category not in {'feature_addition', 'api_evolution'} or not proposal.task_id.strip()
+                or not proposal.title.strip() or not proposal.description.strip()
+                or len(proposal.acceptance_criteria) < 2 or not all(c.strip() for c in proposal.acceptance_criteria)
+                or proposal.reference_patch or proposal.generated_tests or proposal.task_id in identifiers
+                or proposal.status != 'pending' or proposal.validation != ValidationSummary() or proposal.repair_attempts != 0
+                or len(paths) != 2 or len(set(paths)) != 2 or not set(paths) <= available
+                or not any(b in analysis.dependencies.get(a, []) for a, b in (paths, paths[::-1]))):
+            raise PipelineError('Specification must describe an ungenerated feature over two connected analyzed modules')
+        identifiers.add(proposal.task_id)
+    _distinct(proposals)
+    drafts = _generate_drafts(analysis, proposals, solution_generator, test_generator, max_attempts=max_attempts)
+    return [draft.model_copy(update={'status': 'pending', 'validation': ValidationSummary(), 'repair_attempts': 0}) for draft in drafts]
+
+
+def _generate_drafts(analysis, proposals, solution_generator, test_generator, *, max_attempts):
     drafts = []
     for proposal in proposals:
         for attempt in range(max_attempts):

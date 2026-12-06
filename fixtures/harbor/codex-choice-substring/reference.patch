@@ -1,0 +1,58 @@
+--- a/src/click/types.py
++++ b/src/click/types.py
+@@ -373,10 +373,14 @@
+     case_sensitive: bool
+ 
+     def __init__(
+-        self, choices: cabc.Iterable[_ValueT_co], case_sensitive: bool = True
++        self, choices: cabc.Iterable[_ValueT_co], case_sensitive: bool = True,
++        *, completion_match: str = "prefix",
+     ) -> None:
++        if completion_match not in ("prefix", "substring"):
++            raise ValueError("completion_match must be prefix or substring")
+         self.choices = tuple(choices)
+         self.case_sensitive = case_sensitive
++        self.completion_match = completion_match
+ 
+     def to_info_dict(self) -> ChoiceInfoDict[_ValueT_co]:
+         return {
+@@ -503,16 +507,11 @@
+ 
+         .. versionadded:: 8.0
+         """
+-        from click.shell_completion import CompletionItem
++        from click.shell_completion import CompletionItem, match_choice_completion
+ 
+         str_choices = [self.normalize_choice(choice, ctx) for choice in self.choices]
+-        if self.case_sensitive:
+-            matched = (c for c in str_choices if c.startswith(incomplete))
+-        else:
+-            incomplete = incomplete.lower()
+-            matched = (c for c in str_choices if c.lower().startswith(incomplete))
+-
+-        return [CompletionItem(c) for c in matched]
++        return [CompletionItem(c) for c in str_choices if match_choice_completion(
++            c, incomplete, self.completion_match, self.case_sensitive)]
+ 
+ 
+ class DateTimeInfoDict(ParamTypeInfoDict):
+--- a/src/click/shell_completion.py
++++ b/src/click/shell_completion.py
+@@ -62,6 +62,17 @@
+     _ValueT_co = TypeVar("_ValueT_co", covariant=True, default=t.Any)
+ else:
+     _ValueT_co = t.TypeVar("_ValueT_co", covariant=True)
++
++
++def match_choice_completion(value: str, incomplete: str, mode: str, case_sensitive: bool) -> bool:
++    """Match a normalized choice for shell completion."""
++    if not case_sensitive:
++        value, incomplete = value.lower(), incomplete.lower()
++    if mode == "prefix":
++        return value.startswith(incomplete)
++    if mode == "substring":
++        return incomplete in value
++    raise ValueError("invalid completion match mode")
+ 
+ 
+ class CompletionItem(t.Generic[_ValueT_co]):

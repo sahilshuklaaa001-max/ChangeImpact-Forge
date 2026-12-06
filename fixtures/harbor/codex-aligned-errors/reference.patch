@@ -1,0 +1,40 @@
+--- a/src/click/exceptions.py
++++ b/src/click/exceptions.py
+@@ -54,15 +54,16 @@
+     def __str__(self) -> str:
+         return self.message
+ 
+-    def show(self, file: t.IO[t.Any] | None = None) -> None:
++    def show(self, file: t.IO[t.Any] | None = None, *, align_multiline: bool = False) -> None:
+         if file is None:
+             file = get_text_stderr()
+ 
+-        echo(
+-            _("Error: {message}").format(message=self.format_message()),
+-            file=file,
+-            color=self.show_color,
+-        )
++        if align_multiline:
++            from .formatting import prefix_message_lines
++            rendered = prefix_message_lines(self.format_message(), _("Error: "))
++        else:
++            rendered = _("Error: {message}").format(message=self.format_message())
++        echo(rendered, file=file, color=self.show_color)
+ 
+ 
+ class UsageError(ClickException):
+--- a/src/click/formatting.py
++++ b/src/click/formatting.py
+@@ -9,6 +9,12 @@
+ 
+ # Can force a width.  This is used by the test system
+ FORCED_WIDTH: int | None = None
++
++
++def prefix_message_lines(message: str, prefix: str) -> str:
++    """Prefix the first line and align the remaining lines under its text."""
++    lines = message.split("\n")
++    return prefix + lines[0] + "".join("\n" + " " * len(prefix) + line for line in lines[1:])
+ 
+ 
+ def measure_table(rows: cabc.Iterable[tuple[str, str]]) -> tuple[int, ...]:
