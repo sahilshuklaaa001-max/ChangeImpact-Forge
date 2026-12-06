@@ -267,13 +267,15 @@ def run_pipeline(
     total = max(len(proposed_tasks), 1)
 
     for index, task in enumerate(proposed_tasks):
-        base_pct = 35 + int((index / total) * 60)
+        base_pct = 35 + (index * 60 // total)
+        end_pct = 35 + ((index + 1) * 60 // total)
+        span = end_pct - base_pct
         _emit(
             on_progress,
             stage="solution_generation",
             status="started",
             message=f"Generating reference solution for {task.task_id}.",
-            progress_percent=base_pct + 5,
+            progress_percent=base_pct,
             task_id=task.task_id,
         )
         try:
@@ -283,7 +285,7 @@ def run_pipeline(
                 stage="test_generation",
                 status="started",
                 message=f"Generating independent Pytest suite for {task.task_id}.",
-                progress_percent=base_pct + 15,
+                progress_percent=base_pct + span // 4,
                 task_id=task.task_id,
             )
             task_with_tests = test_gen.generate_tests(task_with_patch, analysis_input)
@@ -297,7 +299,7 @@ def run_pipeline(
                 stage="generation",
                 status="failed",
                 message=err_msg,
-                progress_percent=base_pct + 20,
+                progress_percent=base_pct + span // 2,
                 task_id=task.task_id,
             )
             continue
@@ -307,7 +309,7 @@ def run_pipeline(
             stage="validation",
             status="in_progress",
             message=f"Running 3-stage Docker validation for {task.task_id}.",
-            progress_percent=base_pct + 30,
+            progress_percent=base_pct + span // 2,
             task_id=task.task_id,
         )
         try:
@@ -326,7 +328,7 @@ def run_pipeline(
                 stage="validation",
                 status="failed",
                 message=err_msg,
-                progress_percent=base_pct + 45,
+                progress_percent=end_pct,
                 task_id=task.task_id,
             )
             continue
@@ -348,7 +350,7 @@ def run_pipeline(
                 stage="export",
                 status="completed",
                 message=f"Verified and exported {challenge_name} for {task.task_id}.",
-                progress_percent=base_pct + 55,
+                progress_percent=end_pct,
                 task_id=task.task_id,
             )
         elif report.failure_reason:
@@ -359,7 +361,7 @@ def run_pipeline(
                 stage="validation",
                 status="failed",
                 message=err_msg,
-                progress_percent=base_pct + 55,
+                progress_percent=end_pct,
                 task_id=task.task_id,
             )
 

@@ -56,6 +56,7 @@ class _UnitTestHarnessRunner(SandboxRunner):
                 if k in os.environ
             }
             env["PYTHONDONTWRITEBYTECODE"] = "1"
+            env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
             env["PYTHONPATH"] = str(workspace)
             basetemp = report_dir / "pytest_tmp"
             cmd = [
@@ -65,6 +66,7 @@ class _UnitTestHarnessRunner(SandboxRunner):
                 "-q",
                 "-p",
                 "no:cacheprovider",
+                f"--rootdir={workspace}",
                 f"--basetemp={basetemp}",
                 f"--junitxml={report_file}",
                 *(test_targets or []),
@@ -79,7 +81,8 @@ class _UnitTestHarnessRunner(SandboxRunner):
                 stderr=proc.stderr,
                 timed_out=False,
                 duration_seconds=duration,
-                execution_mode="docker",
+                execution_mode="test_fixture",
+                disclosure="Reviewed fixture test ran locally; not Docker verification.",
                 passed_tests=passed,
                 failed_tests=failed,
                 error_tests=errored,
@@ -162,7 +165,7 @@ def _harness_validator() -> ThreeStageValidator:
     return ThreeStageValidator(runner=_UnitTestHarnessRunner(), require_existing_tests=True)
 
 
-def test_three_stage_validation_accepts_valid_task(tmp_path):
+def test_three_stage_validation_rejects_non_assertion_reverse_failure(tmp_path):
     originals = _create_mini_repo(tmp_path)
     patch = _valid_coupon_patch(originals)
     test_code = (
@@ -179,10 +182,11 @@ def test_three_stage_validation_accepts_valid_task(tmp_path):
 
     report = _harness_validator().validate(tmp_path, task)
 
-    assert report.task.status == "accepted"
-    assert report.task.validation.baseline == "passed"
-    assert report.task.validation.reference_solution == "passed"
-    assert report.task.validation.reverse_validation == "passed"
+    assert report.task.status == "failed", report.failure_reason
+    assert report.task.validation.baseline == "unverified"
+    assert report.task.validation.reference_solution == "unverified"
+    assert report.task.validation.reverse_validation == "failed"
+    assert report.failed_stage == "reverse_validation"
     assert report.task.validation.regressions == []
     assert report.task.validation.execution_time_seconds >= 0.0
     assert (tmp_path / "cart.py").read_text(encoding="utf-8") == originals["cart.py"]
@@ -227,7 +231,7 @@ def test_detects_regression_in_existing_tests(tmp_path):
     report = _harness_validator().validate(tmp_path, task)
 
     assert report.task.status == "failed"
-    assert report.task.validation.baseline == "passed"
+    assert report.task.validation.baseline == "unverified"
     assert report.task.validation.reference_solution == "failed"
     assert report.failed_stage == "reference_solution"
     assert report.task.validation.regressions
@@ -272,8 +276,8 @@ def test_fails_stage3_when_tests_pass_without_patch(tmp_path):
     report = _harness_validator().validate(tmp_path, task)
 
     assert report.task.status == "failed"
-    assert report.task.validation.baseline == "passed"
-    assert report.task.validation.reference_solution == "passed"
+    assert report.task.validation.baseline == "unverified"
+    assert report.task.validation.reference_solution == "unverified"
     assert report.task.validation.reverse_validation == "failed"
     assert report.failed_stage == "reverse_validation"
 
@@ -304,7 +308,7 @@ def test_fails_stage3_on_syntax_or_missing_dependency_crash(tmp_path):
     report = _harness_validator().validate(tmp_path, task)
 
     assert report.task.status == "failed"
-    assert report.task.validation.reference_solution == "passed"
+    assert report.task.validation.reference_solution == "unverified"
     assert report.task.validation.reverse_validation == "failed"
     assert report.failed_stage == "reverse_validation"
 

@@ -20,7 +20,7 @@ TaskCategory = Literal[
     "error_handling",
 ]
 
-StageStatus = Literal["not_run", "passed", "failed", "skipped"]
+StageStatus = Literal["not_run", "passed", "failed", "skipped", "unverified"]
 TaskStatus = Literal["pending", "validating", "accepted", "rejected", "failed"]
 
 

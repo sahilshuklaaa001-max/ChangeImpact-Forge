@@ -124,10 +124,10 @@ def test_repair_agent_recovers_failed_reference_solution(tmp_path):
 
     report = agent.validate_and_repair(tmp_path, task, analysis)
 
-    assert report.task.status == "accepted"
+    assert report.task.status == "rejected"
     assert report.task.repair_attempts == 1
-    assert report.task.validation.reference_solution == "passed"
-    assert report.task.validation.reverse_validation == "passed"
+    assert report.task.validation.reference_solution == "unverified"
+    assert report.task.validation.reverse_validation == "failed"
     assert report.task.generated_tests == [test_code]
     assert len(stub_llm.calls) == 1
     assert "reference_solution" in stub_llm.calls[0][1]
@@ -225,7 +225,7 @@ def test_repair_agent_blocks_test_modification_and_rejects(tmp_path):
 
     report = agent.validate_and_repair(tmp_path, task, analysis)
 
-    assert report.task.status == "accepted"
+    assert report.task.status == "rejected"
     assert report.task.repair_attempts == 2
 
 
