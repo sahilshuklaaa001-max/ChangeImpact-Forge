@@ -7,7 +7,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from changeimpact_forge import analyze_repository
-from changeimpact_forge.dashboard.helpers import COLORS, prepare_graph, safe_export
+from changeimpact_forge.dashboard.helpers import COLORS, graph_view_nodes, prepare_graph, safe_export
 from changeimpact_forge.models import Analysis, Repository
 from changeimpact_forge.integration.contracts import IntegrationResult, ProgressEvent, VERSION
 
@@ -25,6 +25,25 @@ def test_graph_directions_and_impact_colors():
     assert nodes["shop.cart"]["color"] == COLORS["direct"]
     assert nodes["shop.checkout"]["color"] == COLORS["indirect"]
     assert any(e["from"] == nodes["shop.cart"]["id"] and e["to"] == nodes["shop.inventory"]["id"] and e["arrows"] == "to" for e in graph.edges)
+
+
+def test_graph_scopes_and_focus_do_not_change_analysis():
+    result = analyze_repository(FIXTURE)
+    source = result.modules['shop.cart']
+    result.modules['tests.example'] = replace(source, id='tests.example', path='tests/test_cart.py')
+    result.modules['docs.example'] = replace(source, id='docs.example', path='docs/demo.py')
+    result.modules['examples.demo'] = replace(source, id='examples.demo', path='examples/demo.py')
+    result.graph.add_edges_from([('tests.example', 'shop.cart'), ('docs.example', 'shop.cart'), ('examples.demo', 'shop.cart')])
+    original_nodes, original_edges = set(result.graph), set(result.graph.edges)
+    source_nodes = graph_view_nodes(result)
+    assert not {'tests.example', 'docs.example', 'examples.demo'} & source_nodes
+    assert graph_view_nodes(result, include_all=True) == original_nodes
+    assert not graph_view_nodes(result, 'tests.example', focused=True)
+    focused = graph_view_nodes(result, 'shop.cart', focused=True)
+    assert focused == ({'shop.cart'} | (set(result.graph.successors('shop.cart')) & source_nodes))
+    view = prepare_graph(result, 'shop.cart', focused=True)
+    assert {n['label'] for n in view.nodes} == focused
+    assert set(result.graph) == original_nodes and set(result.graph.edges) == original_edges
 
 
 def test_graph_escapes_untrusted_tooltip_and_script():
@@ -73,6 +92,17 @@ def test_dashboard_missing_path_is_reported():
     app = AppTest.from_file(str(APP), default_timeout=30).run()
     app.button[0].click().run()
     assert any("Enter a repository" in item.value for item in app.error)
+
+
+def test_dashboard_graph_scope_and_focus_controls():
+    app = AppTest.from_file(str(APP), default_timeout=30).run()
+    app.text_input[0].set_value(str(FIXTURE))
+    app.button[0].click().run(timeout=30)
+    assert app.radio(key='graph_scope').value == 'Source only'
+    app.radio(key='graph_scope').set_value('Full repository')
+    app.checkbox(key='graph_focused').check().run(timeout=30)
+    assert not app.exception
+    assert app.checkbox(key='graph_focused').value
 
 
 def test_dashboard_candidate_preparation_and_simulation_labels():

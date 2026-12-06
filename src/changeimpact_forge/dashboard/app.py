@@ -139,8 +139,16 @@ if result.modules:
     with graph_tab:
         st.subheader("Dependency map")
         st.caption("Arrows point from the importing module to the imported module. Select a module above to highlight its dependents; drag nodes and zoom to explore.")
+        scope = st.radio("Graph scope", ["Source only", "Full repository"], horizontal=True, key="graph_scope")
+        focused = st.checkbox("Focus on selected module and its direct dependencies", key="graph_focused")
+        if focused:
+            st.caption("Focused view shows the selected module and modules it directly imports, within the chosen scope.")
         st.markdown("🟨 Selected　 🟩 Direct dependent　 🟪 Indirect dependent　 🔵 Low / medium impact　 🟠 High impact · node size increases with structural score")
-        components.html(prepare_graph(result, selected).generate_html(), height=585, scrolling=False)
+        graph_view = prepare_graph(result, selected, include_all=scope == "Full repository", focused=focused)
+        if not graph_view.nodes:
+            st.info("No modules are visible in this view. Choose Full repository or another module.")
+        else:
+            components.html(graph_view.generate_html(), height=585, scrolling=False)
     with impact_tab:
         st.subheader("Change impact explorer")
         code, structural, direct, affected = st.columns(4)

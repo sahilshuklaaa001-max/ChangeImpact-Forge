@@ -12,10 +12,26 @@ from changeimpact_forge.intelligence import intelligence_result, scores
 COLORS = {"selected": "#f8c55c", "direct": "#40c9ae", "indirect": "#987bec", "low": "#527296", "medium": "#3c8aca", "high": "#ed875d"}
 
 
-def prepare_graph(result, selected=None):
-    graph = result.graph
-    metric = scores(graph, result.modules)
-    impact = impact_for(graph, selected) if selected in graph else None
+def graph_view_nodes(result, selected=None, *, include_all=False, focused=False):
+    """Select display nodes without changing the analysis graph or its scores."""
+    def is_source(module):
+        parts = str(module.path).replace('\\', '/').lower().split('/')
+        return (not any(part in {'test', 'tests', 'example', 'examples', 'doc', 'docs', 'documentation'} for part in parts[:-1])
+                and not parts[-1].startswith('test_') and not parts[-1].endswith('_test.py'))
+
+    nodes = set(result.graph.nodes) if include_all else {
+        name for name in result.graph.nodes if name in result.modules and is_source(result.modules[name])
+    }
+    if focused:
+        nodes &= ({selected} | set(result.graph.successors(selected))) if selected in nodes else set()
+    return nodes
+
+
+def prepare_graph(result, selected=None, *, include_all=False, focused=False):
+    full_graph = result.graph
+    graph = full_graph.subgraph(graph_view_nodes(result, selected, include_all=include_all, focused=focused))
+    metric = scores(full_graph, result.modules)
+    impact = impact_for(full_graph, selected) if selected in full_graph else None
     direct = set(impact.direct_dependents) if impact else set()
     indirect = set(impact.transitive_dependents) if impact else set()
     network = Network(height="560px", width="100%", directed=True, bgcolor="#111d2c", font_color="#e5eef9", cdn_resources="in_line")
@@ -27,7 +43,10 @@ def prepare_graph(result, selected=None):
     ids = {name: index for index, name in enumerate(sorted(graph.nodes))}
     for source, target in sorted(graph.edges):
         network.add_edge(ids[source], ids[target], arrows="to", color="#73849b")
-    network.set_options('{"interaction":{"hover":true,"navigationButtons":true},"physics":{"stabilization":{"iterations":150}},"edges":{"smooth":false}}')
+    network.set_options(json.dumps({"interaction": {"hover": True, "navigationButtons": True, "zoomView": True},
+                                    "physics": {"solver": "forceAtlas2Based", "forceAtlas2Based": {"gravitationalConstant": -80, "springLength": 180, "springConstant": 0.04, "avoidOverlap": 0.8},
+                                                "stabilization": {"enabled": True, "iterations": 400, "fit": True}},
+                                    "edges": {"smooth": False}}))
     return network
 
 
