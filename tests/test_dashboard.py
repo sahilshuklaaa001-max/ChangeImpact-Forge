@@ -124,3 +124,12 @@ def test_dashboard_candidate_preparation_and_simulation_labels():
     assert any("SIMULATED DATA" in item.value for item in app.warning)
     assert any("SIMULATED · baseline" in item.value for item in app.text)
     assert all(marker not in item.value for item in app.text)
+
+
+def test_local_draft_requires_confirmation():
+    app = AppTest.from_file(str(APP), default_timeout=30).run()
+    app.text_input[0].set_value(str(FIXTURE))
+    app.button[0].click().run(timeout=30)
+    next(button for button in app.button if button.label == 'Generate unvalidated draft').click().run(timeout=30)
+    assert not app.exception
+    assert any('Confirm the local-only endpoint' in item.value for item in app.error)

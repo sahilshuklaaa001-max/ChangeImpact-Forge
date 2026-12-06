@@ -17,6 +17,7 @@ from changeimpact_forge.ingestion.repository import clone_github
 from changeimpact_forge.intelligence import intelligence_result, scores
 from changeimpact_forge.integration.adapter import prepare_request
 from changeimpact_forge.integration.contracts import IntegrationResult
+from changeimpact_forge.dashboard.live_drafts import generate_click_draft
 
 st.set_page_config(page_title="ChangeImpact Forge", page_icon="◈", layout="wide", initial_sidebar_state="expanded")
 st.markdown("""<style>
@@ -45,6 +46,7 @@ if submitted:
     st.session_state.pop("analysis", None)
     st.session_state.pop("integration_request", None)
     st.session_state.pop("integration_simulation", None)
+    st.session_state.pop("live_click_draft", None)
     if not location.strip():
         st.error("Enter a repository path or GitHub URL to continue.")
     else:
@@ -97,7 +99,7 @@ with st.expander("Validated Codex-assisted Click samples", expanded="analysis" n
             st.caption("Package unavailable locally; regenerate it using the documented exporter.")
     except (OSError, ValueError, KeyError):
         st.warning("Sample artifacts or evidence are unavailable.")
-    st.info("Live dashboard generation remains disabled pending backend safety review. The specification-driven CLI produces unvalidated drafts; review and Harbor validation are separate. Simulated results are labelled when displayed.")
+    st.info("Experimental pinned Click draft generation uses an explicitly confirmed local service. A local-model trial produced an unvalidated draft that failed review. The shared backend and validation remain disabled. Simulated results are labelled when displayed.")
 
 if "analysis" not in st.session_state:
     st.info("Choose a repository in the sidebar to begin. No repository code is executed.")
@@ -195,7 +197,7 @@ with integration_tab:
     st.download_button("Download intelligence JSON", safe_export(result), file_name="repository-intelligence.json", mime="application/json")
     st.divider()
     st.subheader("Task generation & validation")
-    st.info("Real generation and validation are disabled. The backend contract requires both developers' approval and the documented safety blockers must be resolved.")
+    st.info("The shared backend and validation remain disabled pending contract approval and security review. The separate local Click draft workflow below does not execute or validate code.")
     if result.candidates:
         candidate_id = st.selectbox("Select a ranked impact candidate", [c.module for c in result.candidates], key="integration_candidate")
         if st.button("Prepare integration request"):
@@ -208,6 +210,42 @@ with integration_tab:
         if prepared is not None and prepared.selected_candidate != candidate_id:
             st.warning("The selection changed. Prepare a new request for this candidate.")
         st.button("Generate tasks", disabled=True, help="Real backend execution is disabled.")
+        st.divider()
+        st.subheader("Local Click draft generation")
+        st.caption("The selected Click source and bounded test excerpts are sent to the configured local service. Loopback does not prove the service is offline or free. Drafts are unreviewed, unvalidated, and may contain unsafe or incorrect code. Do not execute them.")
+        neighbors = sorted(set(result.graph.successors(candidate_id)) | set(result.graph.predecessors(candidate_id)))
+        neighbors = [name for name in neighbors if name != candidate_id and name in result.modules]
+        if not neighbors:
+            st.info("The selected candidate has no directly connected modules.")
+        else:
+            with st.form("local_click_draft"):
+                dependency = st.selectbox("Directly connected module", neighbors)
+                title = st.text_input("Feature title", max_chars=150)
+                description = st.text_area("Feature specification", max_chars=4000, help="Describe behavior, inputs, outputs and backward compatibility.")
+                criteria_text = st.text_area("Acceptance criteria", help="Enter at least two concrete criteria, one per line.", max_chars=4000)
+                endpoint = st.text_input("Local model endpoint", placeholder="http://127.0.0.1:PORT/v1")
+                model = st.text_input("Local model name", max_chars=128)
+                confirmed = st.checkbox("I confirm this endpoint runs a local model and does not forward requests to paid services.")
+                request_draft = st.form_submit_button("Generate unvalidated draft")
+            if request_draft:
+                st.session_state.pop('live_click_draft', None)
+                if not confirmed:
+                    st.error("Confirm the local-only endpoint before generation.")
+                else:
+                    try:
+                        with st.spinner("Generating a draft locally; no code is executed…"):
+                            draft = generate_click_draft(result, candidate_id, dependency, title, description,
+                                                         [s.strip() for s in criteria_text.splitlines() if s.strip()], endpoint, model)
+                        st.session_state.live_click_draft = (candidate_id, draft.model_dump_json(indent=2))
+                        st.success("Unvalidated draft generated. Review it before any further action.")
+                    except Exception as exc:
+                        st.error(f"Draft generation failed ({type(exc).__name__}). Check the pinned checkout, selected files, model and local endpoint.")
+            saved_draft = st.session_state.get('live_click_draft')
+            if saved_draft and saved_draft[0] == candidate_id:
+                st.warning("LIVE DRAFT — not reviewed, executed, or validated. Do not execute until separately reviewed and approved.")
+                st.code(saved_draft[1], language='json')
+                st.download_button("Download unvalidated draft", saved_draft[1], file_name='unvalidated-click-draft.json', mime='application/json')
+                st.caption("Validation and Harbor execution are unavailable here; existing review and isolation gates remain in force.")
     else:
         st.caption("No ranked candidates are available to select.")
     st.caption("Generation progress")

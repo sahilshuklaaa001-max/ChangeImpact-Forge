@@ -94,6 +94,15 @@ is context, not proof that it exercises the selected API. The 14B quantized
 model is a local experiment; its model output and timing belong in ignored
 experiment evidence, and no Harbor success is implied by discovery.
 
+The dashboard draft-only workflow was tried once with the existing local
+Qwen2.5-Coder 14B Q3 model and the pinned Click formatting/text-wrapper pair.
+It returned an unvalidated draft in 255.2 seconds, but review rejected the
+patch: it added an argument without passing or implementing the requested tab
+expansion or validation. Generated tests also contained expected lines wider
+than their stated wrap width. No generated code was executed and no Harbor
+validation was run. Inputs and the draft are retained locally under ignored
+`outputs/dashboard-live-attempt/`; they are not a validated task.
+
 The five task fixtures under `fixtures/harbor/codex-*` were authored with Codex
 assistance, not produced autonomously by the generation pipeline. Their
 instructions, reference patches, feature tests and regression selectors are
