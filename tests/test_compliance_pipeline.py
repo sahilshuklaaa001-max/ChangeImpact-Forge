@@ -93,7 +93,7 @@ def test_manageable_selection_uses_ranked_connected_modules():
     analysis = RepositoryAnalysisInput(repository_name='click', repository_path='unused', commit_sha=CLICK_BASE,
         files=[AnalyzedFile(path='src/click/a.py', source_code='a = 1\n'),
                AnalyzedFile(path='src/click/b.py', source_code='b = 1\n'),
-               AnalyzedFile(path='src/click/large.py', source_code='x' * 15000)],
+               AnalyzedFile(path='src/click/large.py', source_code='x' * 25000)],
         dependencies={'src/click/a.py': ['src/click/b.py', 'src/click/large.py']},
         impact_candidates=[ImpactCandidate(target_file='src/click/a.py', potentially_affected_files=['src/click/b.py'])])
     result = pipeline.select_manageable_analysis(analysis)

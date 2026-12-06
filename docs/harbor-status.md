@@ -86,12 +86,23 @@ screen is not an automated proof of novelty or correctness; no proposed patch
 was generated and no new Harbor trial was run. The local evidence is retained
 in the ignored `outputs/ollama-grounded/` directory.
 
-The extractor currently finds one bounded Click opportunity under its strict
-public-function/internal-call rule. That is insufficient evidence of five
-distinct tasks. The 14B Q4 model is listed by Ollama as a 9.0 GB download; it
-cannot fit entirely in this machine's 8 GiB GPU memory and would need CPU/RAM
-offload plus additional context memory. Its quality and speed on this machine
-have not been tested. No 14B model has been downloaded.
+The widened, bounded static extractor finds 21 function and method dependency
+leads in the pinned checkout across formatting, utilities, exceptions, and
+decorators. These are structural leads, not verified novel features or tasks.
+Proposal screening and human review remain mandatory; a matching test symbol
+is context, not proof that it exercises the selected API. The 14B quantized
+model is a local experiment; its model output and timing belong in ignored
+experiment evidence, and no Harbor success is implied by discovery.
+
+The local Qwen2.5-Coder 14B Q3 experiment produced 13 short proposals across
+four calls (about 9 minutes 32 seconds of measured calls). All failed manual
+review: examples contradicted width or line limits, described existing
+behavior, or did not justify changes to the connected dependency. The final
+automatic width screen was over-conservative for an intentionally unbroken
+word; it was adjusted afterward, but that proposal still failed upstream and
+dependency review. Raw model responses and review reasons are retained in
+ignored `outputs/ollama-14b-grounded*` directories. No model-generated patch
+or feature test was approved, and no new nop or oracle validation was run.
 
 For the reviewed fixture, from the project root with the pinned Click checkout
 at `clones/click`, create a new package with the project virtual environment:

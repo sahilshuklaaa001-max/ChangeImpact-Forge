@@ -126,7 +126,7 @@ class FocusedSolutionGenerator:
         if not 1 <= max_attempts <= 3:
             raise ValueError('max_attempts must be between 1 and 3')
         sources = {f.path: f for f in analysis.files if f.path in task.affected_files}
-        if set(sources) != set(task.affected_files) or any(len(f.source_code) > 16000 for f in sources.values()):
+        if set(sources) != set(task.affected_files) or any(len(f.source_code) > 24000 for f in sources.values()):
             raise SolutionGenerationError('Complete bounded target source is required')
         def signatures(source):
             tree = ast.parse(source)

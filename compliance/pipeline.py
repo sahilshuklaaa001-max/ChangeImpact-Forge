@@ -26,8 +26,8 @@ class PipelineError(RuntimeError):
     """A candidate or review did not meet the fail-closed requirements."""
 
 
-def select_manageable_analysis(analysis: RepositoryAnalysisInput, *, max_modules: int = 8,
-                               max_source_chars: int = 14000) -> RepositoryAnalysisInput:
+def select_manageable_analysis(analysis: RepositoryAnalysisInput, *, max_modules: int = 10,
+                               max_source_chars: int = 24000) -> RepositoryAnalysisInput:
     """Keep a ranked, connected subset whose complete source fits local context."""
     if max_modules < 2 or max_source_chars < 1:
         raise ValueError('Invalid selection limits')
