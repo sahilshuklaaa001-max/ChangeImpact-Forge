@@ -6,6 +6,7 @@ between the repository intelligence engine and the AI task/validation engine.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -76,3 +77,20 @@ class GeneratedTask(BaseModel):
     validation: ValidationSummary = Field(default_factory=ValidationSummary)
     repair_attempts: int = 0
     status: TaskStatus = "pending"
+
+
+class ProgressEvent(BaseModel):
+    """Structured real-time progress event suitable for SSE or WebSocket streaming."""
+
+    stage: str
+    status: Literal["started", "in_progress", "completed", "failed"]
+    message: str
+    progress_percent: int = Field(ge=0, le=100)
+    task_id: str | None = None
+    timestamp: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )
+
+    def to_sse(self) -> str:
+        """Format this event as a Server-Sent Events (SSE) data frame."""
+        return f"data: {self.model_dump_json()}\n\n"

@@ -8,7 +8,7 @@ import pytest
 from openai import APITimeoutError, AuthenticationError, RateLimitError
 from pydantic import BaseModel
 
-from config import PLACEHOLDER_API_KEY, Settings, load_settings
+from config import GEMINI_OPENAI_BASE_URL, PLACEHOLDER_API_KEY, Settings, load_settings
 from generation.llm_client import (
     LLMClient,
     LLMClientError,
@@ -62,6 +62,8 @@ def _fake_client(outcomes):
 
 def test_missing_or_placeholder_api_key_raises(monkeypatch, tmp_path):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
     env_file = tmp_path / ".env"
     env_file.write_text(f"OPENAI_API_KEY={PLACEHOLDER_API_KEY}\n", encoding="utf-8")
 
@@ -72,6 +74,8 @@ def test_missing_or_placeholder_api_key_raises(monkeypatch, tmp_path):
 
 def test_load_settings_reads_env_file(monkeypatch, tmp_path):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
     monkeypatch.delenv("OPENAI_MODEL", raising=False)
     monkeypatch.delenv("OPENAI_TIMEOUT_SECONDS", raising=False)
     monkeypatch.delenv("OPENAI_MAX_RETRIES", raising=False)
@@ -188,3 +192,39 @@ def test_provisional_schemas_validate_section_6_contracts():
     assert analysis.language == "Python"
     assert task.validation.baseline == "not_run"
     assert task.status == "pending"
+
+
+def test_load_settings_supports_gemini_key_and_base_url(monkeypatch, tmp_path):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("GEMINI_API_KEY=gemini-test-key\n", encoding="utf-8")
+
+    settings = load_settings(env_path=env_file)
+    assert settings.require_openai_api_key() == "gemini-test-key"
+    assert settings.openai_base_url == GEMINI_OPENAI_BASE_URL
+    assert settings.openai_model == "gemini-3.5-flash-lite"
+
+
+def test_llm_client_passes_base_url_to_openai_sdk(monkeypatch):
+    captured = {}
+
+    def _fake_openai(**kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace()
+
+    monkeypatch.setattr("generation.llm_client.OpenAI", _fake_openai)
+    settings = Settings(
+        openai_api_key="gemini-test-key",
+        openai_model="gemini-2.5-flash",
+        openai_base_url=GEMINI_OPENAI_BASE_URL,
+        openai_timeout_seconds=25.0,
+    )
+    LLMClient(settings=settings)
+    assert captured["api_key"] == "gemini-test-key"
+    assert captured["base_url"] == GEMINI_OPENAI_BASE_URL
+    assert captured["timeout"] == 25.0
+    assert captured["max_retries"] == 0

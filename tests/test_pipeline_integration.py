@@ -8,6 +8,8 @@ from changeimpact_forge import analyze_repository
 from generation.solution_generator import FileChange, ProposedSolution
 from generation.task_generator import ProposedTask, TaskGenerationBatch
 from generation.test_generator import ProposedTestSuite
+from schemas import ProgressEvent
+from tests.test_validator import _UnitTestHarnessRunner
 
 
 class _EndToEndStubLLM:
@@ -149,20 +151,26 @@ def test_end_to_end_pipeline_with_repair_and_export(tmp_path):
     export_dir = tmp_path / "exports"
     _create_git_repo(repo_dir)
 
+    events: list[ProgressEvent] = []
     stub_llm = _EndToEndStubLLM(_stub_responses())
     result = run_pipeline(
         repo_dir,
         output_dir=export_dir,
         max_tasks=1,
         max_repair_attempts=2,
-        prefer_docker=False,
-        allow_local_fallback=True,
+        selected_targets=["shop_app/cart.py"],
         llm_client=stub_llm,
+        sandbox_runner=_UnitTestHarnessRunner(),
+        on_progress=events.append,
     )
 
     assert result.accepted_count == 1
     assert result.rejected_count == 0
     assert len(result.exported_packages) == 1
+    assert any(e.stage == "analysis" and e.status == "completed" for e in events)
+    assert any(e.stage == "export" and e.status == "completed" for e in events)
+    assert events[-1].progress_percent == 100
+    assert events[-1].to_sse().startswith("data: ")
 
     task = result.tasks[0]
     assert task.status == "accepted"
@@ -194,6 +202,7 @@ def test_cli_main_prints_json_summary(tmp_path, monkeypatch, capsys):
 
     stub_llm = _EndToEndStubLLM(_stub_responses())
     monkeypatch.setattr("main.LLMClient", lambda settings=None: stub_llm)
+    monkeypatch.setattr("main.SandboxRunner", lambda config=None: _UnitTestHarnessRunner())
 
     exit_code = main([str(repo_dir), "--output", str(export_dir), "--max-tasks", "1"])
 

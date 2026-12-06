@@ -3,7 +3,7 @@ from pathlib import Path
 from generation.repair_agent import RepairAgent
 from generation.solution_generator import FileChange, ProposedSolution, build_unified_patch
 from schemas import AnalyzedFile, GeneratedTask, RepositoryAnalysisInput
-from validation.sandbox_runner import SandboxConfig, SandboxRunner
+from tests.test_validator import _UnitTestHarnessRunner
 from validation.validator import ThreeStageValidator
 
 
@@ -54,8 +54,7 @@ def _setup_repo(repo_dir: Path, *, failing_baseline: bool = False) -> tuple[Repo
 
 
 def _validator() -> ThreeStageValidator:
-    runner = SandboxRunner(SandboxConfig(prefer_docker=False, allow_local_fallback=True, timeout_seconds=30.0))
-    return ThreeStageValidator(runner=runner, require_existing_tests=True)
+    return ThreeStageValidator(runner=_UnitTestHarnessRunner(), require_existing_tests=True)
 
 
 def _generated_test_code() -> str:

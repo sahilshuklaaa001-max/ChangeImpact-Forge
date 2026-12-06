@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from config import redact_secrets
 from schemas import GeneratedTask, StageStatus, TaskStatus, ValidationSummary
 from validation.regression_checker import detect_regressions
 from validation.sandbox_runner import ExecutionMode, PytestRunResult, SandboxError, SandboxRunner
@@ -40,9 +41,9 @@ class ValidationReport:
 def _format_run_logs(result: PytestRunResult) -> str:
     parts = [f"exit_code={result.exit_code}", f"timed_out={result.timed_out}"]
     if result.stdout.strip():
-        parts.append(f"STDOUT:\n{result.stdout.strip()}")
+        parts.append(f"STDOUT:\n{redact_secrets(result.stdout.strip())}")
     if result.stderr.strip():
-        parts.append(f"STDERR:\n{result.stderr.strip()}")
+        parts.append(f"STDERR:\n{redact_secrets(result.stderr.strip())}")
     return "\n".join(parts)
 
 
@@ -353,8 +354,8 @@ class ThreeStageValidator:
         return ValidationReport(
             task=updated_task,
             failed_stage=failed_stage,
-            failure_reason=failure_reason,
-            failure_logs=failure_logs,
+            failure_reason=redact_secrets(failure_reason),
+            failure_logs=redact_secrets(failure_logs),
             execution_mode=execution_mode,
             disclosure=disclosure,
             stage_results=stage_results,

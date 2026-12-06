@@ -72,11 +72,14 @@ class LLMClient:
             except ValueError as exc:
                 raise LLMConfigurationError(str(exc)) from exc
             # Disable SDK-level retries so our controlled retry policy governs backoff.
-            self._client = OpenAI(
-                api_key=api_key,
-                timeout=self.settings.openai_timeout_seconds,
-                max_retries=0,
-            )
+            client_kwargs: dict[str, Any] = {
+                "api_key": api_key,
+                "timeout": self.settings.openai_timeout_seconds,
+                "max_retries": 0,
+            }
+            if self.settings.openai_base_url:
+                client_kwargs["base_url"] = self.settings.openai_base_url
+            self._client = OpenAI(**client_kwargs)
 
     def generate_structured(
         self,
